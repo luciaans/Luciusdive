@@ -1013,12 +1013,14 @@ impl Work {
                         native::validate_focus_target(&target)?;
                         let needle = target.trim().to_ascii_lowercase();
                         let needle_base = needle.strip_suffix(".exe").unwrap_or(&needle);
-                        let candidates = self
-                            .wait(self.desktop.list_windows())
-                            .await?
-                            .ok_or_else(|| {
-                                DesktopError::Unavailable("Window enumeration unavailable".into())
-                            })?;
+                        let candidates =
+                            self.wait(self.desktop.list_windows())
+                                .await?
+                                .ok_or_else(|| {
+                                    DesktopError::Unavailable(
+                                        "Window enumeration unavailable".into(),
+                                    )
+                                })?;
                         let ids: Vec<String> = match pick_focus_window(&candidates, &target) {
                             FocusMatch::Unique(chosen) => vec![chosen.id.clone()],
                             FocusMatch::Ambiguous(matches) => {
@@ -1027,11 +1029,10 @@ impl Work {
                             FocusMatch::None => candidates
                                 .iter()
                                 .filter(|w| {
-                                    let is_self = w
-                                        .app
-                                        .as_deref()
-                                        .is_some_and(|a| a.eq_ignore_ascii_case("electron.exe"))
-                                        && w.title.eq_ignore_ascii_case("Lucius");
+                                    let is_self =
+                                        w.app.as_deref().is_some_and(|a| {
+                                            a.eq_ignore_ascii_case("electron.exe")
+                                        }) && w.title.eq_ignore_ascii_case("Lucius");
                                     if is_self && needle_base != "lucius" {
                                         return false;
                                     }
