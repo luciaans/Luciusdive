@@ -185,7 +185,7 @@ fn start_supervisor(
     let mut supervisors = SUPERVISORS.lock().unwrap();
     supervisors.retain(|(_, thread)| !thread.is_finished());
     let thread = thread::Builder::new()
-        .name("deskdive-helper".into())
+        .name("lucius-helper".into())
         .spawn(task)
         .map_err(|_| HelperError::SpawnFailed)?;
     supervisors.push((token, thread));

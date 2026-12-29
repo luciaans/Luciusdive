@@ -1,0 +1,20 @@
+{
+  "name": "lucius",
+  "productName": "Lucius",
+  "private": true,
+  "version": "0.5.2",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "test": "npm run build && electron desktop/test.cjs",
+    "build": "esbuild desktop/app.jsx --bundle --jsx=automatic --minify --outfile=desktop/dist/app.js && tailwindcss -i desktop/style.css -o desktop/dist/style.css --minify",
+    "start": "cargo build --locked && npm run build && electron ."
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "electron": "^45.8.2",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
+  }
+}

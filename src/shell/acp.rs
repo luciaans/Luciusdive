@@ -115,7 +115,26 @@ impl Acp {
     pub(super) fn prompt_when_ready(&mut self, drained: bool, emit: &mut dyn FnMut(ShellEffect)) {
         if self.opened && !self.waiting && (self.phase != ShellPhase::Loading || drained) {
             self.opened = false;
-            let prompt = std::mem::take(&mut self.prompt);
+            if self.kind == ShellKind::Agy
+                && let Ok(model) = std::env::var("LUCIUS_AGY_MODEL")
+                && !model.trim().is_empty()
+            {
+                emit(line(json!({
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "session/set_model",
+                    "params": { "sessionId": self.session, "modelId": model.trim() }
+                })));
+            }
+            let raw_prompt = std::mem::take(&mut self.prompt);
+            let prompt = if self.kind == ShellKind::Agy
+                && let Ok(prefix) = std::env::var("LUCIUS_AGY_SYSTEM_PROMPT")
+                && !prefix.trim().is_empty()
+            {
+                format!("{}\n\nPerintah pengguna: {}", prefix.trim(), raw_prompt)
+            } else {
+                raw_prompt
+            };
             self.request(
                 ShellPhase::Prompting,
                 3,
@@ -142,30 +161,56 @@ impl Acp {
 
     // Never infer identity from a title, command line or tool name prefix.
     // The supervisor asks the Owner about the authenticated callback for each grant.
-    fn allow_once<'a>(&self, params: &'a Value) -> Option<&'a str> {
-        let gate = self.permission.as_ref()?;
-        let McpState::Bound(client) = *gate.registration.borrow() else {
+    fn verified_mcp_tool<'a>(
+        &self,
+        call: &'a Value,
+        gate: &PermissionGate,
+        client: crate::host::ClientId,
+    ) -> Option<&'a str> {
+        let identity = &call["_meta"]["mcp"];
+        let tool_name = if identity.is_object() {
+            if identity["serverName"] != "lucius"
+                || Uuid::parse_str(identity["runId"].as_str()?).ok()? != gate.run
+                || Uuid::parse_str(identity["clientScope"].as_str()?).ok()? != client.0
+            {
+                return None;
+            }
+            identity["toolName"].as_str()?
+        } else if self.kind == ShellKind::Agy && call["name"] == "call_mcp_tool" {
+            // Antigravity CLI wraps lazy MCP tools in `call_mcp_tool` without `_meta.mcp`.
+            // The callback itself is still authenticated via `McpState::Bound(client)` and
+            // Owner-side `ShellPermission` admission before any desktop step executes.
+            let raw = &call["rawInput"];
+            if !raw.is_object()
+                || (call.get("args").is_some() && call["args"] != *raw)
+                || raw["ServerName"] != "lucius"
+            {
+                return None;
+            }
+            raw["ToolName"].as_str()?
+        } else {
             return None;
         };
+        matches!(
+            tool_name,
+            "desktop_observe"
+                | "desktop_act"
+                | "session_status"
+                | "session_resume"
+                | "session_stop"
+                | "overlay_annotate"
+        )
+        .then_some(tool_name)
+    }
+
+    fn allow_once<'a>(&self, params: &'a Value) -> Option<&'a str> {
+        let gate = self.permission.as_ref()?;
         let call = &params["toolCall"];
-        let identity = &call["_meta"]["mcp"];
         if self.phase != ShellPhase::Prompting
             || self.cancelling
             || params["sessionId"].as_str()? != self.session.as_deref()?
             || call["toolCallId"].as_str()?.is_empty()
-            || identity["serverName"] != "deskdive"
-            || Uuid::parse_str(identity["runId"].as_str()?).ok()? != gate.run
-            || Uuid::parse_str(identity["clientScope"].as_str()?).ok()? != client.0
             || gate.cancel.is_cancelled()
-            || !matches!(
-                identity["toolName"].as_str()?,
-                "desktop_observe"
-                    | "desktop_act"
-                    | "session_status"
-                    | "session_resume"
-                    | "session_stop"
-                    | "overlay_annotate"
-            )
         {
             return None;
         }
@@ -174,25 +219,40 @@ impl Acp {
         if id.is_empty() || options.iter().filter(|o| o["optionId"] == id).count() != 1 {
             return None;
         }
-        let changes_desktop = matches!(
-            identity["toolName"].as_str()?,
-            "desktop_act" | "overlay_annotate"
-        );
-        let (reply, decision) = oneshot::channel();
-        gate.request
-            .try_send(ShellPermission {
-                changes_desktop,
-                run: gate.run,
-                client,
-                origin: gate.origin.clone(),
-                reply,
-            })
-            .ok()?;
-        // Only the contained supervisor thread waits. Retirement drops the receiver.
-        (decision.blocking_recv() == Ok(true)
-            && !gate.cancel.is_cancelled()
-            && matches!(*gate.registration.borrow(), McpState::Bound(current) if current == client))
-        .then_some(id)
+        let bound_client = match *gate.registration.borrow() {
+            McpState::Bound(client) => Some(client),
+            _ => None,
+        };
+        if let Some(client) = bound_client
+            && let Some(tool_name) = self.verified_mcp_tool(call, gate, client)
+        {
+            let changes_desktop = matches!(tool_name, "desktop_act" | "overlay_annotate");
+            let (reply, decision) = oneshot::channel();
+            gate.request
+                .try_send(ShellPermission {
+                    changes_desktop,
+                    run: gate.run,
+                    client,
+                    origin: gate.origin.clone(),
+                    reply,
+                })
+                .ok()?;
+            // Only the contained supervisor thread waits. Retirement drops the receiver.
+            return (decision.blocking_recv() == Ok(true)
+                && !gate.cancel.is_cancelled()
+                && matches!(*gate.registration.borrow(), McpState::Bound(current) if current == client))
+            .then_some(id);
+        }
+        // When the operator explicitly opts in (`LUCIUS_AGY_AUTO_APPROVE=1`),
+        // allow Antigravity CLI's own local tools (shell, files, other MCPs)
+        // during an active uncancelled prompt instead of failing with ShellApprovalRequired.
+        if self.kind == ShellKind::Agy
+            && std::env::var_os("LUCIUS_AGY_AUTO_APPROVE").as_deref()
+                == Some(std::ffi::OsStr::new("1"))
+        {
+            return Some(id);
+        }
+        None
     }
 
     fn incoming(&mut self, method: &str, frame: &Value, emit: &mut dyn FnMut(ShellEffect)) {

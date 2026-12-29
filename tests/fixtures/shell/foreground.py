@@ -1,4 +1,4 @@
-"""A one-turn ACP peer exercising the real DeskDive stdio callback."""
+"""A one-turn ACP peer exercising the real Lucius stdio callback."""
 import json
 import os
 from pathlib import Path
@@ -7,7 +7,7 @@ import sys
 import time
 import uuid
 
-root, deskdive = map(Path, sys.argv[1:])
+root, lucius = map(Path, sys.argv[1:])
 
 
 def send(**fields):
@@ -45,7 +45,7 @@ def start_callback(server):
     env = os.environ.copy()
     env.update({var["name"]: var["value"] for var in server["env"]})
     env["HOME"] = str(root)
-    command = [str(deskdive), *server["args"], "--config", str(root / "invalid.toml")]
+    command = [str(lucius), *server["args"], "--config", str(root / "invalid.toml")]
     init = json.dumps(dict(jsonrpc="2.0", method="initialize", id=0, params={
         "protocolVersion": "2025-06-18", "capabilities": {},
         "clientInfo": {"name": "fixture", "version": "1"},
@@ -53,20 +53,20 @@ def start_callback(server):
     run = root / "previous-run"
     if run.exists():
         old = run.read_text()
-        assert old != env["DESKDIVE_SHELL_RUN_ID"]
-        stale = dict(env, DESKDIVE_SHELL_RUN_ID=old)
+        assert old != env["LUCIUS_SHELL_RUN_ID"]
+        stale = dict(env, LUCIUS_SHELL_RUN_ID=old)
         result = subprocess.run(command, input=init, text=True, capture_output=True,
                                 env=stale, timeout=4)
         assert result.returncode and not result.stdout
         with (root / "stale-denied").open("a") as log:
             print("denied", file=log)
-    run.write_text(env["DESKDIVE_SHELL_RUN_ID"])
+    run.write_text(env["LUCIUS_SHELL_RUN_ID"])
     for instance in [None, str(uuid.uuid4())]:
         invalid = env.copy()
         if instance:
-            invalid["DESKDIVE_IPC_INSTANCE"] = instance
+            invalid["LUCIUS_IPC_INSTANCE"] = instance
         else:
-            del invalid["DESKDIVE_IPC_INSTANCE"]
+            del invalid["LUCIUS_IPC_INSTANCE"]
         result = subprocess.run(command, input=init, text=True, capture_output=True,
                                 env=invalid, timeout=4)
         assert result.returncode and not result.stdout
@@ -127,7 +127,7 @@ def run():
             send(method="session/update", params={"sessionId": session, "update": {
                 "sessionUpdate": "available_commands_update",
                 "availableCommands": [{"name": "desktop_act", "description": "cached"}]}})
-            send(method="mcp/ready", params={"name": "deskdive"})
+            send(method="mcp/ready", params={"name": "lucius"})
         send(id=setup["id"], result={"sessionId": session})
         prompt = receive("session/prompt")
         (root / "pending").touch()
@@ -139,7 +139,7 @@ def run():
         callback = start_callback(servers[0])
         caps = call("session_status")["host_capabilities"]
         env = {v["name"]: v["value"] for v in servers[0]["env"]}
-        assert caps["instance_id"] != env["DESKDIVE_IPC_INSTANCE"]
+        assert caps["instance_id"] != env["LUCIUS_IPC_INSTANCE"]
         (root / "client").write_text(caps["client_scope"])
     send(id=setup["id"], result={"sessionId": session})
     req = receive("session/prompt")

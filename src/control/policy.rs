@@ -259,7 +259,8 @@ impl PolicyRequest {
         let evidence = &self.target.evidence;
         let window = match &self.action {
             PolicyAction::PressButton { binding, .. } => return identity(&binding.application),
-            PolicyAction::Native(ResolvedStep::LaunchApp(app)) => return identity(app),
+            PolicyAction::Native(ResolvedStep::LaunchApp(app))
+            | PolicyAction::Native(ResolvedStep::CloseApp(app)) => return identity(app),
             PolicyAction::Native(ResolvedStep::OpenUrl(_)) => return None,
             PolicyAction::Native(ResolvedStep::FocusWindow(_)) => self.destination.as_ref(),
             _ if self.action.targets_point() => evidence.hit.as_ref(),

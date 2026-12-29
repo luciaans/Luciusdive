@@ -2,14 +2,14 @@
 use super::{http::Request, listen};
 use crate::support::{self, Harness};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use deskdive::{
+use futures::StreamExt;
+use lucius::{
     config::{AppConfig, EnvFileStore},
     control::{self, CommandOrigin, CommandOutcome},
     desktop::Primitive,
     frame::FrameDelivery,
     models::{Brain, BrainEvent, BrainInput, Ctx, Input, Output, routing},
 };
-use futures::StreamExt;
 use serde_json::{Value, json};
 use std::sync::{Arc, atomic::Ordering};
 

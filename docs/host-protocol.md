@@ -1,6 +1,6 @@
 # Host Protocol, ExternalSurface, and Companion Reference
 
-DeskDive's IPC v2 protocol connects persistent external clients (such as MCP hosts or local orchestrators), headless runners, companion UIs, and exclusive `ExternalSurface` adapters to the single-writer `Owner`.
+Lucius's IPC v2 protocol connects persistent external clients (such as MCP hosts or local orchestrators), headless runners, companion UIs, and exclusive `ExternalSurface` adapters to the single-writer `Owner`.
 
 ## 1. Persistent client lifecycle and `ExternalRequest`
 
@@ -41,7 +41,7 @@ Short-lived IPC requests do not define client identity. External hosts register 
   - On `external_capture`, `gestures` are cleared and `act`, `release`, and `action_admission` are forced to `false`.
 - Top-level flags: `intervention`, `confirmation`, `preflight`, `client_scope`, `action_admission`, `text_entry`.
 
-Headless `run` mode keeps `observe`, `act`, and `release` available as supported by the surface. Emergency stop remains available through double Escape (when physical input monitoring is active), `deskdive stop`, or Unix `SIGUSR1`.
+Headless `run` mode keeps `observe`, `act`, and `release` available as supported by the surface. Emergency stop remains available through double Escape (when physical input monitoring is active), `lucius stop`, or Unix `SIGUSR1`.
 
 ### Handoff status in IPC v2
 
@@ -122,8 +122,8 @@ A definitive refusal ends the request without `Read`. The following relay errors
 
 #### Host and preset compatibility notes
 
-- `deskdive connect <host>` configures the 7 supported MCP hosts (`claude-code`, `codex`, `gemini-cli`, `opencode`, `cursor`, `antigravity`, `github-copilot`).
-- `dsh` has no `deskdive connect dsh` command; use it via the `agent_shell` preset or manual stdio MCP configuration.
+- `lucius connect <host>` configures the 7 supported MCP hosts (`claude-code`, `codex`, `gemini-cli`, `opencode`, `cursor`, `antigravity`, `github-copilot`).
+- `dsh` has no `lucius connect dsh` command; use it via the `agent_shell` preset or manual stdio MCP configuration.
 - `cline` does not accept MCP desktop delivery in `agent_shell` and requires `desktop = "off"`.
 
 ## 4. `RefusalCode` and `PolicyDecision`

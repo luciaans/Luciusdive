@@ -1,30 +1,30 @@
 # macOS Setup and Display Capture
 
-DeskDive supports Apple Silicon (`aarch64-apple-darwin`) and Intel (`x86_64-apple-darwin`). Use the archive for your processor or build from source with Cargo.
+Lucius supports Apple Silicon (`aarch64-apple-darwin`) and Intel (`x86_64-apple-darwin`). Use the archive for your processor or build from source with Cargo.
 
 ## First launch and permissions
 
-- **Gatekeeper on downloaded binaries**: If macOS warns on the downloaded `deskdive` binary because it is not notarized yet, inspect it in System Settings -> Privacy & Security (Open Anyway) or clear the quarantine attribute after verifying `SHA256SUMS`:
+- **Gatekeeper on downloaded binaries**: If macOS warns on the downloaded `lucius` binary because it is not notarized yet, inspect it in System Settings -> Privacy & Security (Open Anyway) or clear the quarantine attribute after verifying `SHA256SUMS`:
   ```sh
-  xattr -d com.apple.quarantine "$(command -v deskdive)"
+  xattr -d com.apple.quarantine "$(command -v lucius)"
   ```
-- **Screen Recording and Accessibility**: macOS prompts separately for Screen Recording (display capture) and Accessibility (pointer and keyboard control). After enabling DeskDive in System Settings -> Privacy & Security, quit and reopen your terminal or coding agent host so the updated permissions apply.
-- **Notch, safe-area HUD, and menu bar tray**: DeskDive reads `NSScreen.safeAreaInsets` and AppKit `visibleFrame` automatically to keep the pill, popover, and bottom-right companion inside the usable display area. Add extra top padding with `--hud-top-offset <PX>`. Left-clicking the monochrome template `NSStatusBar` icon opens Quick Controls; right-clicking opens the native menu.
-- **Headless runs.** `deskdive run --headless`, `deskdive mcp --headless` and `deskdive mcp --print-config` skip AppKit initialization. `--hud auto` tries to open a HUD and tolerates an unavailable overlay. With no trusted HUD, a required confirmation fails with `confirmation_unavailable`.
+- **Screen Recording and Accessibility**: macOS prompts separately for Screen Recording (display capture) and Accessibility (pointer and keyboard control). After enabling Lucius in System Settings -> Privacy & Security, quit and reopen your terminal or coding agent host so the updated permissions apply.
+- **Notch, safe-area HUD, and menu bar tray**: Lucius reads `NSScreen.safeAreaInsets` and AppKit `visibleFrame` automatically to keep the pill, popover, and bottom-right companion inside the usable display area. Add extra top padding with `--hud-top-offset <PX>`. Left-clicking the monochrome template `NSStatusBar` icon opens Quick Controls; right-clicking opens the native menu.
+- **Headless runs.** `lucius run --headless`, `lucius mcp --headless` and `lucius mcp --print-config` skip AppKit initialization. `--hud auto` tries to open a HUD and tolerates an unavailable overlay. With no trusted HUD, a required confirmation fails with `confirmation_unavailable`.
 
 ## Display capture (`ScreenCaptureKit` and Quartz fallback)
 
-- By default, DeskDive takes individual screenshots with `SCScreenshotManager` on macOS 14 and later. Older releases use Quartz. ScreenCaptureKit can downscale a single display before copying pixels. Pointer coordinates stay in native display pixels.
+- By default, Lucius takes individual screenshots with `SCScreenshotManager` on macOS 14 and later. Older releases use Quartz. ScreenCaptureKit can downscale a single display before copying pixels. Pointer coordinates stay in native display pixels.
 - Build from source with the macOS 14 SDK or newer. The Objective-C bridge (`build.rs`) defaults to `MACOSX_DEPLOYMENT_TARGET=11.0`, matching the release workflow.
 - If you override `MACOSX_DEPLOYMENT_TARGET`, keep it below `14.0` to retain the runtime Quartz fallback on older systems.
 
 On macOS 12.3 and later, set `macos_stream_idle_secs` under `[screenshots]` to a positive integer to reuse a ScreenCaptureKit stream between observations. The stream closes after that many idle seconds. The default is `0`. Captures spanning displays or exceeding the 32 MiB pixel buffer budget use individual screenshots.
 
-If you stop the stream from macOS, DeskDive refuses further captures until you restart DeskDive. Recording uses a separate stream and waits for the speech line to clear before its first frame when the HUD may be visible.
+If you stop the stream from macOS, Lucius refuses further captures until you restart Lucius. Recording uses a separate stream and waits for the speech line to clear before its first frame when the HUD may be visible.
 
 ## Optional Vision text recognition
 
-DeskDive checks entry protection before capture for text recognition. An unavailable probe cannot clear a previously protected window.
+Lucius checks entry protection before capture for text recognition. An unavailable probe cannot clear a previously protected window.
 
 Enable `native_ocr = true` under `[ui]` to request local text recognition when a clean image has fewer than four usable named controls. It defaults to false. A supervised Vision helper receives only the JPEG already being returned to that client. It gets 300 ms including eligibility checks and never starts a second capture.
 
@@ -41,7 +41,7 @@ Semantic-only requests, unchanged replies, review, Frame Tap, configured app exc
 
 ## Focused text-entry checks and IME
 
-- **AX focus evidence**: DeskDive distinguishes unsupported attributes (`-25205`) from `kAXErrorNoValue` (`-25212`) across both the system-wide and foreground-application focus queries. Secure input, secure fields, conflicting focus, timeouts, `-25205`, and mixed results always block text entry while keeping key and button releases unblocked.
+- **AX focus evidence**: Lucius distinguishes unsupported attributes (`-25205`) from `kAXErrorNoValue` (`-25212`) across both the system-wide and foreground-application focus queries. Secure input, secure fields, conflicting focus, timeouts, `-25205`, and mixed results always block text entry while keeping key and button releases unblocked.
 - **Protected text entry.** Confirmed secure/protected fields always block typing, printable keys, and paste and trigger manual credential handoff. Ordinary fields whose editability cannot be verified (for example `-25212` with no secure signal) remain usable; focus is still checked before dispatch, and confirmed protection persists for the same target until fresh clear evidence arrives.
 - **Manual credential handoff.** A protected field stops automated entry even with [Unattended review](./cli-and-tui.md#choosing-review-at-owner-startup). Wait for `HandoffReady` before typing. Finish sign-in, move away from sensitive content and resume on the physical HUD or the Owner's local console. See [recipe D](./configuration.md#d-manual-credential-handoff) for what to do if sharing or recording is still active.
 - **Inline IME composition**: `NSTextInputClient` preedit, underline, selection range, replacement range, UTF-16 surrogate pairs, single commit, Escape cancellation, and hide/restore preservation use dual-architecture (`x86_64` `objc_msgSend_stret`, `arm64` `objc_msgSend`) calling conventions.

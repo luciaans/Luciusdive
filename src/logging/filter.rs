@@ -120,7 +120,7 @@ impl Filter {
             let level = level.trim().parse()?;
             if let Some((_, modules)) = DOMAINS.iter().find(|(alias, _)| *alias == key) {
                 for module in *modules {
-                    targets.push((format!("deskdive::{module}"), level));
+                    targets.push((format!("lucius::{module}"), level));
                 }
             } else if raw
                 && key.split("::").all(|s| {
@@ -141,7 +141,7 @@ impl Filter {
     }
 
     pub(super) fn enabled(&self, target: &str, level: Level) -> bool {
-        if !matches_target(target, "deskdive") {
+        if !matches_target(target, "lucius") {
             return false;
         }
         // Most specific wins. max_by_key selects the last directive on ties.
@@ -171,18 +171,18 @@ mod tests {
         for (alias, modules) in DOMAINS {
             let filter = Filter::settings(&format!("{alias}=debug")).unwrap();
             for module in *modules {
-                let target = format!("deskdive::{module}");
+                let target = format!("lucius::{module}");
                 assert!(filter.enabled(&target, Level::DEBUG));
                 assert!(filter.enabled(&format!("{target}::inner"), Level::INFO));
                 assert!(!filter.enabled(&format!("{target}_extra"), Level::INFO));
                 assert!(!filter.enabled(&target, Level::TRACE));
             }
-            assert!(filter.enabled("deskdive", Level::WARN));
-            assert!(!filter.enabled("deskdive", Level::INFO));
+            assert!(filter.enabled("lucius", Level::WARN));
+            assert!(!filter.enabled("lucius", Level::INFO));
         }
         let filter = Filter::settings("off,desktop=trace,control=debug").unwrap();
-        assert!(filter.enabled("deskdive::fluidity", Level::DEBUG));
-        assert!(!filter.enabled("deskdive::session_events", Level::ERROR));
+        assert!(filter.enabled("lucius::fluidity", Level::DEBUG));
+        assert!(!filter.enabled("lucius::session_events", Level::ERROR));
     }
 
     #[test]
@@ -191,20 +191,20 @@ mod tests {
             "off",
             Some("error"),
             Some(OsStr::new(
-                "trace,deskdive::daemon::server=debug,daemon=off,hyper=trace",
+                "trace,lucius::daemon::server=debug,daemon=off,hyper=trace",
             )),
         )
         .unwrap();
         assert_eq!(warning, None);
-        assert!(filter.enabled("deskdive::daemon::server::child", Level::DEBUG));
-        assert!(!filter.enabled("deskdive::daemon::server", Level::TRACE));
-        assert!(!filter.enabled("deskdive::daemon", Level::ERROR));
-        assert!(filter.enabled("deskdive", Level::TRACE));
+        assert!(filter.enabled("lucius::daemon::server::child", Level::DEBUG));
+        assert!(!filter.enabled("lucius::daemon::server", Level::TRACE));
+        assert!(!filter.enabled("lucius::daemon", Level::ERROR));
+        assert!(filter.enabled("lucius", Level::TRACE));
         for foreign in [
             "hyper",
-            "deskdive_extra",
-            "deskdiveX::cli",
-            "deskdive:",
+            "lucius_extra",
+            "luciusX::cli",
+            "lucius:",
             "tokio::net",
         ] {
             assert!(!filter.enabled(foreign, Level::ERROR));
@@ -218,14 +218,14 @@ mod tests {
             "warn,info",
             "app=",
             "bad-private=info",
-            "deskdive::cli=trace",
+            "lucius::cli=trace",
             ",debug",
         ] {
             let err = Filter::settings(spec).err().unwrap();
             assert!(!err.to_string().contains("private"));
         }
         let (configured, notice) = Filter::resolve("info", None, None).unwrap();
-        assert!(configured.enabled("deskdive", Level::INFO));
+        assert!(configured.enabled("lucius", Level::INFO));
         assert_eq!(notice, None);
         for invalid in [
             "",
@@ -236,7 +236,7 @@ mod tests {
         ] {
             let (cli, warning) =
                 Filter::resolve("info", Some("off"), Some(OsStr::new(invalid))).unwrap();
-            assert!(!cli.enabled("deskdive", Level::ERROR));
+            assert!(!cli.enabled("lucius", Level::ERROR));
             assert_eq!(warning, Some(ENV_WARNING));
             assert!(!warning.unwrap().contains("private"));
         }

@@ -141,7 +141,7 @@ def normalize_answer(messages, answer: str) -> str:
 
 
 def create_app(model_id, generate, memory, max_new_tokens=128):
-    app = FastAPI(title="DeskDive Grounder")
+    app = FastAPI(title="Lucius Grounder")
     lock = Lock()
 
     @app.get("/health")

@@ -1386,7 +1386,7 @@ async fn run_console(
     ledger: &JsonlLedger,
 ) -> Result<crate::cli::ExitStatusCode, Error> {
     let root = default_config_dir().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
-    let default = root.join("deskdive.toml");
+    let default = root.join("lucius.toml");
     let path = explicit.unwrap_or(&default);
     let display = Display::detect();
     let config = setup::detect_settings(path, explicit.is_some()).map_err(|e| {
@@ -1590,7 +1590,7 @@ async fn stop_reaches_the_daemon_before_the_console_polls_replies() {
     #[cfg(unix)]
     let endpoint = dir.path().join("run/test.sock");
     #[cfg(windows)]
-    let endpoint = PathBuf::from(format!(r"\\.\pipe\deskdive-{}", uuid::Uuid::new_v4()));
+    let endpoint = PathBuf::from(format!(r"\\.\pipe\lucius-{}", uuid::Uuid::new_v4()));
     let task = spawn_ipc_server(&endpoint, server.clone()).unwrap();
     let nonce = server.instance().nonce;
     let ipc = LocalIpcClient::new(endpoint);
@@ -1692,7 +1692,7 @@ async fn probe_subprocess_passes_only_route_selectors_and_decodes_failure_latenc
        echo '{"status":"auth_required","stage":"http","http_status":401,"latency_ms":17}'
        exit 4
     "#,
-        "deskdive",
+        "lucius",
     ]);
     let cfg=AppConfig::from_toml_str("version=1\n[routing]\nmotor='studio'\n[providers.studio]\nkind='openai-grounding'\nmodel='local'").unwrap();
     let dir = tempfile::tempdir().unwrap();

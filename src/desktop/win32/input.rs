@@ -1,5 +1,5 @@
 #[cfg(not(windows))]
-use deskdive::desktop::PhysicalF8;
+use lucius::desktop::PhysicalF8;
 use std::cell::{Cell, RefCell};
 use tokio::time::Instant;
 #[cfg(windows)]
@@ -679,7 +679,7 @@ mod native {
         let (tx, rx) = broadcast::channel(EVENT_CAPACITY);
         let (ready, installed) = mpsc::sync_channel(1);
         let thread = std::thread::Builder::new()
-            .name("deskdive-input".into())
+            .name("lucius-input".into())
             .spawn(move || {
                 if let Err(error) = watch(&tx, ready) {
                     let _ = tx.send(Err(error.to_string()));

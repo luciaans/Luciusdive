@@ -1,9 +1,9 @@
 #![cfg(target_os = "linux")]
 
 #[cfg(feature = "wayland")]
-use deskdive::desktop;
-#[cfg(feature = "wayland")]
 use futures::StreamExt;
+#[cfg(feature = "wayland")]
+use lucius::desktop;
 use std::process::Command;
 #[cfg(feature = "wayland")]
 use std::{
@@ -16,7 +16,7 @@ pub mod support;
 #[path = "fixtures/xvfb.rs"]
 mod xvfb;
 
-const XVFB_CHILD: &str = "DESKDIVE_NATIVE_LINUX_XVFB_CHILD";
+const XVFB_CHILD: &str = "LUCIUS_NATIVE_LINUX_XVFB_CHILD";
 
 // Re-exec only the named test on a server owned by xvfb-run. The child has
 // neither the workstation's display credentials nor its session bus.
@@ -45,7 +45,8 @@ fn run_xvfb(test: &str, environment: &[(&str, &str)]) {
 
 mod x11 {
     use super::{Command, XVFB_CHILD, run_xvfb};
-    use deskdive::{
+    use futures::{StreamExt, stream::BoxStream};
+    use lucius::{
         control::{ActionPacing, HeldGroup, HeldKeys, Modifier, PauseCause, SessionState},
         desktop::{
             AppCoverage, CaptureRequest, CheckResult, DesktopBackend, DesktopError, InputEvent,
@@ -54,7 +55,6 @@ mod x11 {
             x11::XInputSources,
         },
     };
-    use futures::{StreamExt, stream::BoxStream};
     use std::{error::Error, time::Duration};
     use tokio::time::{Instant, timeout};
     use tokio_util::sync::CancellationToken;
@@ -354,7 +354,7 @@ mod x11 {
 
     #[tokio::test]
     async fn target_stability_ignores_paint_and_title_changes_but_rechecks_the_hit() -> TestResult {
-        use deskdive::desktop::preflight::TargetStability;
+        use lucius::desktop::preflight::TargetStability;
         let test = "x11::target_stability_ignores_paint_and_title_changes_but_rechecks_the_hit";
         if std::env::var(XVFB_CHILD).as_deref() != Ok(test) {
             run_xvfb(test, &[]);
@@ -406,7 +406,7 @@ mod x11 {
             &config,
             "[routing]\nspeech='disabled'\nbrain='disabled'\nmotor='direct'\nverify='os'\n",
         )?;
-        let output = Command::new(env!("CARGO_BIN_EXE_deskdive"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lucius"))
             .env_clear()
             .env("HOME", dir.path())
             .env("TMPDIR", std::env::temp_dir())
@@ -450,7 +450,7 @@ mod x11 {
         std::fs::write(&config, offline)?;
         let number = std::env::var("DISPLAY")?;
         let number = number.trim_start_matches(':');
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_deskdive"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_lucius"));
         cmd.env("DISPLAY", format!(":0{number}.0"))
             .args(["doctor", "--session", "x11", "--locale", "en", "--config"])
             .arg(&config);
@@ -500,7 +500,7 @@ mod x11 {
 
     #[tokio::test]
     async fn recording_waits_for_the_cleared_x11_frame_and_latches_until_stop() -> TestResult {
-        use deskdive::recording::{
+        use lucius::recording::{
             RecordingBackend, RecordingErrorCode, RecordingStartRequest, RecordingStatus,
             linux::{LinuxRecorder, register_voice_display},
         };
@@ -535,7 +535,7 @@ mod x11 {
                 )
             })
         };
-        let refused = |result: Result<_, deskdive::recording::RecordingError>| {
+        let refused = |result: Result<_, lucius::recording::RecordingError>| {
             assert_eq!(
                 result.err().unwrap().code,
                 RecordingErrorCode::CleanUnsupported
@@ -732,7 +732,7 @@ mod x11 {
             assert!(matches!(
                 type_text().await,
                 Err(DesktopError::Preflight(
-                    deskdive::control::RefusalCode::StaleTarget
+                    lucius::control::RefusalCode::StaleTarget
                 ))
             ));
         }
@@ -761,7 +761,7 @@ mod x11 {
         assert!(matches!(
             type_text(CancellationToken::new()).await,
             Err(DesktopError::Preflight(
-                deskdive::control::RefusalCode::StaleTarget
+                lucius::control::RefusalCode::StaleTarget
             ))
         ));
         assert!(display.releases()?.is_empty());
@@ -1026,7 +1026,7 @@ mod x11 {
             let active = owner.clone();
             let envelope = crate::support::envelope(&owner.status().await?);
             let pending = tokio::spawn(async move {
-                use deskdive::control::{Action, Update};
+                use lucius::control::{Action, Update};
                 active
                     .submit(envelope, Update::Ready(Action::Text("slow".into())))
                     .await
@@ -1119,7 +1119,7 @@ mod x11 {
 
     #[tokio::test]
     async fn foreground_overlap_and_password_managers_follow_the_selected_display() -> TestResult {
-        use deskdive::config::{BoundariesConfig, ControlSettings, DefaultCaptureSource};
+        use lucius::config::{BoundariesConfig, ControlSettings, DefaultCaptureSource};
         let test = "x11::foreground_overlap_and_password_managers_follow_the_selected_display";
         if std::env::var(XVFB_CHILD).as_deref() != Ok(test) {
             run_xvfb(test, &[]);
@@ -1506,13 +1506,13 @@ mod x11 {
 
 mod atspi {
     use super::Command;
-    use deskdive::desktop::semantic;
+    use lucius::desktop::semantic;
     use tokio::time::Instant;
 
     #[test]
     fn absent_or_invalid_bus_is_unavailable() {
         const TEST: &str = "atspi::absent_or_invalid_bus_is_unavailable";
-        const CHILD: &str = "DESKDIVE_NATIVE_LINUX_ATSPI_UNAVAILABLE_CHILD";
+        const CHILD: &str = "LUCIUS_NATIVE_LINUX_ATSPI_UNAVAILABLE_CHILD";
         if std::env::var_os(CHILD).is_some() {
             assert!(semantic::platform(Instant::now()).is_none());
             return;
@@ -1548,7 +1548,7 @@ mod atspi {
     #[cfg(not(any(feature = "tray", feature = "wayland")))]
     #[tokio::test]
     async fn no_dbus_features_disable_the_semantic_provider() {
-        use deskdive::desktop::{DesktopBackend, TextEntryEvidence};
+        use lucius::desktop::{DesktopBackend, TextEntryEvidence};
         assert!(semantic::platform(Instant::now()).is_none());
         let test = "atspi::no_dbus_features_disable_the_semantic_provider";
         if std::env::var(super::XVFB_CHILD).as_deref() != Ok(test) {
@@ -1567,7 +1567,7 @@ mod atspi {
     #[cfg(feature = "tray")]
     mod bus {
         use super::*;
-        use deskdive::{
+        use lucius::{
             desktop::{
                 DesktopBackend, DesktopError, EntryReason, EntrySource, EntryState,
                 TextEntryEvidence,
@@ -1586,7 +1586,7 @@ mod atspi {
         use zbus::{Connection, OwnedObjectPath, connection::Builder};
 
         const ROOT: &str = "/org/a11y/atspi/accessible/root";
-        const CHILD: &str = "DESKDIVE_NATIVE_LINUX_ATSPI_BUS_CHILD";
+        const CHILD: &str = "LUCIUS_NATIVE_LINUX_ATSPI_BUS_CHILD";
         const BINDING: SurfaceBinding = SurfaceBinding {
             reference: SurfaceBindingRef {
                 surface_id: 9,
@@ -1833,7 +1833,7 @@ mod atspi {
         #[cfg(feature = "wayland")]
         #[tokio::test]
         async fn wayland_protection_survives_unavailable_focus_and_capture_retirement() {
-            use deskdive::{control::RefusalCode, desktop::wayland::WaylandDesktop};
+            use lucius::{control::RefusalCode, desktop::wayland::WaylandDesktop};
             use std::{fs, os::unix::fs::PermissionsExt};
             let test =
                 "atspi::bus::wayland_protection_survives_unavailable_focus_and_capture_retirement";
@@ -1918,7 +1918,7 @@ exec /bin/cat "$HOME/frame.png"
 
         #[tokio::test]
         async fn x11_protection_follows_the_live_window_across_a_cached_observation() {
-            use deskdive::{
+            use lucius::{
                 control::{
                     Action, ControlConfig, Envelope, ResultMsg, TaskKind, Update, start_control,
                 },
@@ -2149,7 +2149,7 @@ exec /bin/cat "$HOME/frame.png"
                 assert!(matches!(
                     result,
                     Err(DesktopError::Preflight(
-                        deskdive::control::RefusalCode::ProtectedEntry
+                        lucius::control::RefusalCode::ProtectedEntry
                     ))
                 ));
             }
@@ -2807,7 +2807,7 @@ mod physical {
 #[cfg(feature = "wayland")]
 #[tokio::test]
 async fn wayland_evdev_requires_explicit_session_opt_in() {
-    let config = deskdive::config::ControlSettings::default();
+    let config = lucius::config::ControlSettings::default();
     assert!(!config.wayland_monitor);
     for mut stream in [
         physical::events(),
@@ -2842,7 +2842,7 @@ fn wayland_input_requires_independent_proofs() {
         hold_verified: true,
         ..Default::default()
     };
-    assert!(!deskdive::config::ControlSettings::default().wayland_input);
+    assert!(!lucius::config::ControlSettings::default().wayland_input);
     assert!(!complete.capabilities(false).input_injection);
     assert!(!complete.supports_hold(false));
     // All proofs supplied is a hypothetical positive control for the gate.
@@ -2906,7 +2906,7 @@ fn wayland_input_requires_independent_proofs() {
 #[cfg(feature = "wayland")]
 #[tokio::test]
 async fn forced_wayland_remains_capture_only_on_unproven_gnome_and_kde() {
-    use deskdive::{
+    use lucius::{
         config::ControlSettings,
         control::{ActionPacing, HeldGroup, HeldKeys},
         desktop::{
@@ -3081,7 +3081,7 @@ fn doctor(advertise: bool) -> serde_json::Value {
         "[routing]\nspeech='disabled'\nbrain='disabled'\nmotor='direct'\nverify='os'\n",
     )
     .unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_deskdive"))
+    let output = Command::new(env!("CARGO_BIN_EXE_lucius"))
         .env_clear()
         .env("HOME", dir.path())
         .env("PATH", dir.path())
@@ -3139,7 +3139,7 @@ fn doctor_distinguishes_layer_shell_from_capture_and_input() {
 #[cfg(feature = "wayland")]
 #[test]
 fn black_wayland_frame_does_not_blame_xwayland() {
-    use deskdive::desktop::wayland::WaylandDesktop;
+    use lucius::desktop::wayland::WaylandDesktop;
     let mut image = image::RgbaImage::from_pixel(8, 8, image::Rgba([0, 0, 0, 255]));
     let hint = WaylandDesktop::blank_capture_diagnostic(&image).unwrap();
     assert!(hint.contains("monitor") && !hint.contains("XWayland"));
@@ -3155,7 +3155,7 @@ fn register_refreshes_plasma_5_cache_when_only_kf5_is_installed() {
     let cache = home.path().join("kbuildsycoca5");
     std::fs::write(&cache, "#!/bin/sh\necho \"$@\" > \"$HOME/refresh\"\n").unwrap();
     std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_deskdive"))
+    let output = Command::new(env!("CARGO_BIN_EXE_lucius"))
         .env_clear()
         .env("HOME", home.path())
         .env("PATH", home.path())

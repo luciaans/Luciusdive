@@ -4,8 +4,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{CommandFactory, Parser};
-use deskdive::cli::{StartupCode, StartupFailure, StartupStage};
-use deskdive::{
+use lucius::cli::{StartupCode, StartupFailure, StartupStage};
+use lucius::{
     audio, bench,
     cli::{
         Cli, Command, DaemonCommand, DaemonProcess, ExitStatusCode, ManagementError, TaskOptions,
@@ -45,7 +45,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 fn default_toml_path() -> Result<PathBuf, Error> {
     Ok(default_config_dir()
         .ok_or("Home directory unavailable")?
-        .join("deskdive.toml"))
+        .join("lucius.toml"))
 }
 
 #[cfg(any(target_os = "macos", test))]
@@ -65,7 +65,7 @@ fn needs_appkit(cli: &Cli) -> bool {
             test_microphone,
             ..
         }) => !auth && !list_microphones && test_microphone.is_none(),
-        Some(Command::SelfCheck) | Some(Command::Daemon(deskdive::cli::DaemonCommand::Run)) => true,
+        Some(Command::SelfCheck) | Some(Command::Daemon(lucius::cli::DaemonCommand::Run)) => true,
         Some(Command::Bench { gui, .. }) => *gui,
         _ => false,
     }
@@ -76,7 +76,7 @@ fn cli_app_config(cli: &Cli) -> Result<AppConfig, Error> {
         // Keep a missing explicit file distinct from an invalid document.
         std::fs::symlink_metadata(path)?;
     }
-    let (loaded, _) = deskdive::config::load(cli.config.as_deref())?;
+    let (loaded, _) = lucius::config::load(cli.config.as_deref())?;
     let mut config = match &cli.command {
         Some(Command::Run {
             task_kind, options, ..
@@ -101,7 +101,7 @@ fn management_app_config(cli: &Cli) -> Result<(PathBuf, AppConfig), Error> {
         Some(file) => std::path::absolute(file)?,
         None => default_toml_path()?,
     };
-    Ok((path, deskdive::cli::owner_settings(cli.config.as_deref())?))
+    Ok((path, lucius::cli::owner_settings(cli.config.as_deref())?))
 }
 
 fn run_dir() -> io::Result<PathBuf> {
@@ -145,7 +145,7 @@ fn configure_host_roles(
     let mcp = matches!(command, Command::Mcp { .. });
     let host = mcp || matches!(command, Command::Daemon(DaemonCommand::Run));
     let shell = matches!(command, Command::Run { .. })
-        && app.routing.prompt_target == deskdive::config::PromptTarget::AgentShell;
+        && app.routing.prompt_target == lucius::config::PromptTarget::AgentShell;
     let mut routing = app.routing.clone();
     if mcp {
         routing.speech = "disabled".into();
@@ -168,7 +168,7 @@ fn configure_host_roles(
         match store.resolve(&provider) {
             Ok(_) => continue,
             Err(ModelError::MissingEnv { .. }) => {
-                tracing::warn!(target: "deskdive::cli",
+                tracing::warn!(target: "lucius::cli",
                     role,
                     fallback,
                     "Missing credential, using built-in route for this session"
@@ -194,12 +194,12 @@ fn bind_runtime(
 ) -> Result<(ModelBundle, ControlRuntime, DecisionPlan), ModelError> {
     let plan = RoutePlan::resolve(app, &Catalog::builtin())?;
     let meter = SessionMeter::new(app.control.max_session_micro_usd);
-    meter.set_usage_sink(deskdive::telemetry::usage::auxiliary_usage_sink(
+    meter.set_usage_sink(lucius::telemetry::usage::auxiliary_usage_sink(
         ledger.clone(),
     ));
     let mut models = plan.bind_with_pending(app, store, &meter, &app.shell_pending())?;
     models.speech =
-        deskdive::models::speech::with_eot(models.speech, app.control.speech_eot.as_ref())?;
+        lucius::models::speech::with_eot(models.speech, app.control.speech_eot.as_ref())?;
     let (provider, model, tariff) = match &plan.brain {
         BrainPlan::Remote(route) => (
             route.engine.as_str(),
@@ -209,7 +209,7 @@ fn bind_runtime(
         BrainPlan::Disabled => ("disabled", "unknown", None),
     };
     let runtime = ControlRuntime {
-        voice_output: deskdive::models::voice_output::build_with_store(
+        voice_output: lucius::models::voice_output::build_with_store(
             &app.voice_output,
             store,
             meter.clone(),
@@ -259,7 +259,7 @@ async fn launch(
     auto_hud: bool,
     stderr: &Stderr,
 ) -> Result<DesktopRuntime, Error> {
-    let external = app.surface.source == deskdive::config::SurfaceSource::External;
+    let external = app.surface.source == lucius::config::SurfaceSource::External;
     let resident = matches!(command, Command::Daemon(DaemonCommand::Run));
     let local = !attached && !matches!(command, Command::Bench { gui: false, .. });
     let root = default_config_dir().ok_or("Home directory unavailable")?;
@@ -269,7 +269,7 @@ async fn launch(
         if matches!(
             command,
             Command::Run { .. } | Command::Daemon(DaemonCommand::Run)
-        ) && app.routing.prompt_target == deskdive::config::PromptTarget::AgentShell
+        ) && app.routing.prompt_target == lucius::config::PromptTarget::AgentShell
             && let Some(profile) = app
                 .shell
                 .selected
@@ -285,7 +285,7 @@ async fn launch(
         .transpose()?;
     #[cfg(target_os = "linux")]
     if let Some(gap_ms) = app.control.x11_repeat_key_gap_ms {
-        deskdive::desktop::X11Desktop::set_repeat_key_gap_ms(gap_ms);
+        lucius::desktop::X11Desktop::set_repeat_key_gap_ms(gap_ms);
     }
     let desktop: Arc<dyn DesktopBackend> = if external {
         let mut settings = app.surface.external.clone().ok_or("adapter_unavailable")?;
@@ -298,9 +298,9 @@ async fn launch(
             .create(true)
             .truncate(false)
             .open(dir.join("surface.lock"))?;
-        deskdive::surface::external::AdapterDesktop::launch(
+        lucius::surface::external::AdapterDesktop::launch(
             &settings,
-            deskdive::config::HARD_MAX_HOLD_MS,
+            lucius::config::HARD_MAX_HOLD_MS,
             target,
         )
         .await?
@@ -313,7 +313,7 @@ async fn launch(
     };
     let (mut app, visibility_revision) = bind_visibility(&*desktop, app)?;
     let Some(native) = native else {
-        let models = deskdive::models::routing::build_models_for_app(&app, &store)?;
+        let models = lucius::models::routing::build_models_for_app(&app, &store)?;
         return Ok(DesktopRuntime {
             desktop,
             models,
@@ -344,7 +344,7 @@ async fn launch(
     if matches!(command, Command::Run { dev: true, .. }) {
         let stderr = stderr.clone();
         models.brain =
-            deskdive::models::brain::with_standalone_trace_sink(models.brain, move |line| {
+            lucius::models::brain::with_standalone_trace_sink(models.brain, move |line| {
                 stderr.line(line)
             });
     }
@@ -387,7 +387,7 @@ async fn launch(
             {
                 Ok(audio) => Some(audio),
                 Err(_) if resident && app.control.microphone.is_none() => {
-                    tracing::warn!(target: "deskdive::cli", "daemon_audio_unavailable");
+                    tracing::warn!(target: "lucius::cli", "daemon_audio_unavailable");
                     None
                 }
                 Err(e) => return Err(e.into()),
@@ -433,7 +433,7 @@ async fn launch(
     let caps = desktop.capabilities();
     let mut channels = vec!["Ctrl+C"];
     if matches!(command, Command::Run { .. }) || resident {
-        channels.push("deskdive stop");
+        channels.push("lucius stop");
     }
     if caps.physical_input_monitoring {
         channels.push("double-Esc");
@@ -466,7 +466,7 @@ async fn launch(
         &app,
         ledger,
         Some(&hud),
-        (!headless).then(deskdive::tray::platform_tray),
+        (!headless).then(lucius::tray::platform_tray),
         claim,
         Some(desktop.clone()),
     )?;
@@ -553,7 +553,7 @@ fn log_override_args(cli: &Cli) -> Vec<std::ffi::OsString> {
     args
 }
 
-const BOOTSTRAP: &str = "DESKDIVE_DAEMON_BOOTSTRAP";
+const BOOTSTRAP: &str = "LUCIUS_DAEMON_BOOTSTRAP";
 
 /// Only this private, non-inheritable duplicate can reach the parent. Ordinary
 /// diagnostics (including those from libraries) never go to the bootstrap pipe.
@@ -675,7 +675,7 @@ struct LocalDaemonProcess {
     hud_args: Vec<String>,
     log_args: Vec<std::ffi::OsString>,
     #[cfg(target_os = "linux")]
-    session: Option<deskdive::session::Session>,
+    session: Option<lucius::session::Session>,
     hud: overlay::HudOptions,
     app: AppConfig,
     config_path: PathBuf,
@@ -726,7 +726,7 @@ impl LocalDaemonProcess {
         };
         Stderr::default().line(session.startup);
         drop(bootstrap.0.take());
-        tracing::info!(target: "deskdive::daemon", "daemon_ready");
+        tracing::info!(target: "lucius::daemon", "daemon_ready");
         let shutdown = async {
             #[cfg(unix)]
             {
@@ -840,7 +840,7 @@ impl DaemonProcess for LocalDaemonProcess {
                 if let Ok(IpcResponse::Status(status)) = rt.block_on(client.status())
                     && status.instance.as_ref().is_some_and(|meta| {
                         meta.pid == pid
-                            && meta.protocol_version == deskdive::host::IPC_PROTOCOL_VERSION
+                            && meta.protocol_version == lucius::host::IPC_PROTOCOL_VERSION
                     })
                 {
                     return Ok(());
@@ -895,19 +895,19 @@ enum Plan {
     /// Carry on without a display: conversation and tool discovery only.
     NoDisplay(String),
     /// Resolve the session declared by the desktop.
-    Assume(deskdive::session::Session, String),
+    Assume(lucius::session::Session, String),
     Fail(String),
 }
 
 #[cfg(target_os = "linux")]
 const HOW_TO_CHOOSE: &str =
-    "Choose with --session wayland or --session x11, or set DESKDIVE_SESSION.";
+    "Choose with --session wayland or --session x11, or set LUCIUS_SESSION.";
 
 /// Headless commands can continue without a display unless the user explicitly
 /// requested an unsupported backend.
 #[cfg(target_os = "linux")]
-fn plan(outcome: &deskdive::session::Outcome, optional_display: bool, explicit: bool) -> Plan {
-    use deskdive::session::Outcome;
+fn plan(outcome: &lucius::session::Outcome, optional_display: bool, explicit: bool) -> Plan {
+    use lucius::session::Outcome;
     match outcome {
         Outcome::Ready { .. } => Plan::Connect,
         Outcome::Headless if optional_display => {
@@ -915,7 +915,7 @@ fn plan(outcome: &deskdive::session::Outcome, optional_display: bool, explicit: 
         }
         Outcome::Headless => Plan::Fail(
             "No display found. Run inside a graphical session, or use \
-             `deskdive run --headless --text-only` for conversation only."
+             `lucius run --headless --text-only` for conversation only."
                 .into(),
         ),
         // Variables point at a display server that is not there. As without any
@@ -944,8 +944,8 @@ fn plan(outcome: &deskdive::session::Outcome, optional_display: bool, explicit: 
 /// Whether native Wayland is what the decision needs, so that failing to start
 /// it is the new code's doing and not the user's X11 setup.
 #[cfg(target_os = "linux")]
-fn needs_wayland(outcome: &deskdive::session::Outcome) -> bool {
-    use deskdive::session::{Outcome, Session};
+fn needs_wayland(outcome: &lucius::session::Outcome) -> bool {
+    use lucius::session::{Outcome, Session};
     match outcome {
         Outcome::Ready { control, .. } => control.backend == Session::Wayland,
         Outcome::Unsupported { session, .. } => *session == Session::Wayland,
@@ -958,10 +958,10 @@ fn needs_wayland(outcome: &deskdive::session::Outcome) -> bool {
 #[cfg(target_os = "linux")]
 fn linux_desktop(
     command: &Command,
-    settings: &deskdive::config::ControlSettings,
+    settings: &lucius::config::ControlSettings,
     stderr: &Stderr,
 ) -> Result<Arc<dyn DesktopBackend>, Error> {
-    use deskdive::session::{self, Outcome};
+    use lucius::session::{self, Outcome};
 
     // These can run without a display, for conversation and tool discovery.
     let optional_display = matches!(
@@ -1007,7 +1007,7 @@ fn linux_desktop(
         {
             stderr.line(HOW_TO_CHOOSE);
         }
-        tracing::info!(target: "deskdive::cli", backend = %control.backend, "display_selected");
+        tracing::info!(target: "lucius::cli", backend = %control.backend, "display_selected");
     }
     match desktop::platform_desktop_with_settings(settings) {
         // The same courtesy once the backend was actually tried: no capture helper, a
@@ -1028,7 +1028,7 @@ struct ExitCodeError {
 
 impl std::fmt::Display for ExitCodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&deskdive::cli::machine_error(self.code))
+        f.write_str(&lucius::cli::machine_error(self.code))
     }
 }
 
@@ -1092,21 +1092,21 @@ fn record_error(cli: &Cli, code: &str, message: &str) -> Result<(), Error> {
 async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Result<(), Error> {
     #[cfg(target_os = "linux")]
     let requested_session = cli.session.map(|s| match s {
-        deskdive::session::Session::X11 => "x11".to_owned(),
-        deskdive::session::Session::Wayland => "wayland".to_owned(),
+        lucius::session::Session::X11 => "x11".to_owned(),
+        lucius::session::Session::Wayland => "wayland".to_owned(),
     });
     #[cfg(not(target_os = "linux"))]
     let requested_session: Option<String> = None;
     #[cfg(target_os = "linux")]
     if cli.forget_session {
-        match deskdive::session::forget()? {
+        match lucius::session::forget()? {
             true => stderr.line("Forgot the saved display server choice."),
             false => stderr.line("No saved display server choice to forget."),
         }
     }
     #[cfg(all(target_os = "linux", feature = "wayland"))]
     if let Some(Command::Register { overwrite }) = &cli.command {
-        let path = deskdive::desktop::kwin::register_current(*overwrite)?;
+        let path = lucius::desktop::kwin::register_current(*overwrite)?;
         print_result_localized(
             &serde_json::json!({"registered":path}),
             cli.json,
@@ -1254,7 +1254,7 @@ async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Re
             let result = match cli.command.take() {
                 Some(
                     Command::Daemon(DaemonCommand::Status)
-                    | Command::Session(deskdive::cli::SessionCommand::Status),
+                    | Command::Session(lucius::cli::SessionCommand::Status),
                 ) => match ipc.status_fields().await {
                     Ok(status) => {
                         print_result_localized(
@@ -1422,7 +1422,7 @@ async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Re
         let work = async {
             match command {
                 Command::Mcp { .. } => {
-                    tracing::info!(target: "deskdive::cli", "MCP ready over resident daemon IPC");
+                    tracing::info!(target: "lucius::cli", "MCP ready over resident daemon IPC");
                     Ok(mcp::serve_stdio_over_ipc(host).await?)
                 }
                 Command::Run { options, .. } => {
@@ -1458,9 +1458,8 @@ async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Re
     let standalone = matches!(command, Command::Run { .. });
     let hud = cli.hud_options(&app);
     let hud_locale = hud.locale;
-    if standalone && app.routing.prompt_target == deskdive::config::PromptTarget::AgentShell {
-        stderr
-            .line(deskdive::i18n::I18nCatalog::new(hud_locale).text(MsgKey::ShellScopeDisclosure));
+    if standalone && app.routing.prompt_target == lucius::config::PromptTarget::AgentShell {
+        stderr.line(lucius::i18n::I18nCatalog::new(hud_locale).text(MsgKey::ShellScopeDisclosure));
     } else if standalone && app.routing.brain.provider() == "disabled" {
         stderr.line(
             "No brain selected. Set DEEPSEEK_API_KEY or GEMINI_API_KEY, or choose a profile with --config."
@@ -1531,7 +1530,7 @@ async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Re
                 }
             }
             Command::Mcp { .. } => {
-                tracing::info!(target: "deskdive::cli", "MCP ready on standard I/O");
+                tracing::info!(target: "lucius::cli", "MCP ready on standard I/O");
                 mcp::serve_stdio(host.unwrap()).await?;
             }
             _ => unreachable!(),
@@ -1593,7 +1592,7 @@ fn start(cli: Cli, mut bootstrap: Bootstrap, stderr: Stderr) -> Result<(), Error
     }
     // Tokio stdin may still have a blocking read in progress after SIGINT.
     runtime.shutdown_background();
-    deskdive::subprocess::shutdown();
+    lucius::subprocess::shutdown();
     result
 }
 
@@ -1601,7 +1600,7 @@ fn dispatch(cli: Cli, stderr: Stderr, locale: &mut Option<Locale>) -> Result<(),
     // Logging, IPC, capture and input must all see the same process selection.
     #[cfg(target_os = "linux")]
     if let Some(session) = cli.session {
-        deskdive::session::set_requested(session);
+        lucius::session::set_requested(session);
     }
     if matches!(
         cli.command,
@@ -1631,7 +1630,7 @@ fn dispatch(cli: Cli, stderr: Stderr, locale: &mut Option<Locale>) -> Result<(),
             // Printing changes nothing, so forgetting would silently not happen.
             return Err(
                 "--forget-session cannot be combined with `mcp --print-config`, \
-                 which only prints. Run `deskdive run --forget-session` on its own first."
+                 which only prints. Run `lucius run --forget-session` on its own first."
                     .into(),
             );
         }
@@ -1649,7 +1648,7 @@ fn dispatch(cli: Cli, stderr: Stderr, locale: &mut Option<Locale>) -> Result<(),
         #[cfg(target_os = "linux")]
         if let Some(session) = cli
             .session
-            .or_else(|| std::env::var("DESKDIVE_SESSION").ok()?.parse().ok())
+            .or_else(|| std::env::var("LUCIUS_SESSION").ok()?.parse().ok())
         {
             command.extend([PathBuf::from("--session"), PathBuf::from(session.id())]);
         }
@@ -1657,7 +1656,7 @@ fn dispatch(cli: Cli, stderr: Stderr, locale: &mut Option<Locale>) -> Result<(),
             command.extend([PathBuf::from("--config"), std::path::absolute(file)?]);
         }
         command.extend(hud_override_args(&cli).into_iter().map(PathBuf::from));
-        let config = serde_json::json!({"mcp":{"servers":{"deskdive":{
+        let config = serde_json::json!({"mcp":{"servers":{"lucius":{
             "type":"local", "command":serde_json::to_value(command)?
         }}}});
         let mut stdout = io::stdout().lock();
@@ -1675,7 +1674,7 @@ fn dispatch(cli: Cli, stderr: Stderr, locale: &mut Option<Locale>) -> Result<(),
     let settings = if matches!(cli.command, Some(Command::Stop)) {
         LoggingSettings::default()
     } else {
-        match deskdive::config::load(cli.config.as_deref()) {
+        match lucius::config::load(cli.config.as_deref()) {
             Ok((loaded, _)) => {
                 if locale.is_none() {
                     *locale = loaded.app.ui.locale.as_deref().and_then(Locale::from_tag);
@@ -1700,7 +1699,7 @@ fn dispatch(cli: Cli, stderr: Stderr, locale: &mut Option<Locale>) -> Result<(),
                         ""
                     };
                     stderr.line(format_args!(
-                        r#"warning: legacy approval settings no longer apply.{mode} config_version=2 migrated_in_memory=true preview="deskdive config migrate --preview""#
+                        r#"warning: legacy approval settings no longer apply.{mode} config_version=2 migrated_in_memory=true preview="lucius config migrate --preview""#
                     ));
                 }
                 loaded.app.logging
@@ -1723,10 +1722,10 @@ fn dispatch(cli: Cli, stderr: Stderr, locale: &mut Option<Locale>) -> Result<(),
     if let Some(warning) = guard.warning() {
         stderr.line(warning);
     }
-    tracing::debug!(target: "deskdive::cli", "logging_started");
+    tracing::debug!(target: "lucius::cli", "logging_started");
     #[cfg(target_os = "macos")]
     let result = if needs_appkit(&cli) {
-        deskdive::overlay::run_with_appkit(move || start(cli, bootstrap, stderr))?
+        lucius::overlay::run_with_appkit(move || start(cli, bootstrap, stderr))?
     } else {
         start(cli, bootstrap, stderr)
     };
@@ -1793,7 +1792,7 @@ fn shell_error(error: &(dyn std::error::Error + 'static)) -> Option<ShellRouteEr
             _ => return error.downcast_ref::<ShellRouteError>().copied(),
         },
     };
-    deskdive::ui_copy::shell_refusal(code)
+    lucius::ui_copy::shell_refusal(code)
 }
 
 fn main() -> ExitCode {
@@ -1810,7 +1809,7 @@ fn main() -> ExitCode {
         return code;
     }
     let usage_error = || {
-        let _ = deskdive::cli::write_json(
+        let _ = lucius::cli::write_json(
             io::stdout().lock(),
             &serde_json::json!({
                 "ok":false, "error":"usage", "detail":"Invalid command line arguments"
@@ -1878,7 +1877,7 @@ fn main() -> ExitCode {
             Err(code) => {
                 let _ = writeln!(
                     io::stderr(),
-                    "usage: deskdive <command> [options] (see --help)"
+                    "usage: lucius <command> [options] (see --help)"
                 );
                 return code.into();
             }
@@ -1957,12 +1956,12 @@ fn main() -> ExitCode {
                 let detail =
                     I18nCatalog::new(locale.unwrap_or_else(Locale::detect_system)).text(key);
                 if json {
-                    let _ = deskdive::cli::write_json(
+                    let _ = lucius::cli::write_json(
                         io::stdout().lock(),
                         &serde_json::json!({"ok":false,"error":error.code(),"detail":error.to_string()}),
                     );
                 }
-                stderr.line(format_args!("DeskDive: {} ({})", detail, error.code()));
+                stderr.line(format_args!("Lucius: {} ({})", detail, error.code()));
             } else if status.is_none_or(|s| s.announce) {
                 if json {
                     println!(
@@ -1970,7 +1969,7 @@ fn main() -> ExitCode {
                         serde_json::json!({"ok":false,"error":code.name(),"detail":e.to_string()})
                     );
                 }
-                stderr.line(format_args!("DeskDive: {e}"));
+                stderr.line(format_args!("Lucius: {e}"));
             }
             code.into()
         }
@@ -1984,14 +1983,14 @@ fn main() -> ExitCode {
 #[test]
 fn appkit_only_starts_for_commands_that_use_the_hud() {
     let check = |args: &[&str]| needs_appkit(&Cli::try_parse_from(args).unwrap());
-    assert!(check(&["deskdive", "mcp"]));
-    assert!(!check(&["deskdive", "mcp", "--headless"]));
-    assert!(!check(&["deskdive", "mcp", "--attach-only"]));
-    assert!(!check(&["deskdive", "mcp", "--print-config"]));
-    assert!(!check(&["deskdive", "run", "--headless"]));
-    assert!(check(&["deskdive", "doctor"]));
-    assert!(check(&["deskdive", "self-check"]));
-    assert!(check(&["deskdive", "daemon", "run"]));
+    assert!(check(&["lucius", "mcp"]));
+    assert!(!check(&["lucius", "mcp", "--headless"]));
+    assert!(!check(&["lucius", "mcp", "--attach-only"]));
+    assert!(!check(&["lucius", "mcp", "--print-config"]));
+    assert!(!check(&["lucius", "run", "--headless"]));
+    assert!(check(&["lucius", "doctor"]));
+    assert!(check(&["lucius", "self-check"]));
+    assert!(check(&["lucius", "daemon", "run"]));
 }
 
 #[tokio::test]
@@ -2006,7 +2005,7 @@ async fn watcher_and_owner_keep_the_initial_visibility_revision() {
     let (app, revision) = bind_visibility(&*desktop, app).unwrap();
     assert_eq!(app.privacy.excluded_apps, ["Mail", "Fake"]);
     assert!(desktop.observe_passive(Default::default()).await.is_err());
-    let models = deskdive::models::routing::build_models(&Default::default()).unwrap();
+    let models = lucius::models::routing::build_models(&Default::default()).unwrap();
     let _watcher = Watcher::new(
         &app,
         DecisionPlan::Local,
@@ -2031,7 +2030,7 @@ async fn watcher_and_owner_keep_the_initial_visibility_revision() {
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
-    use deskdive::session::{Control, How, Outcome, Session};
+    use lucius::session::{Control, How, Outcome, Session};
 
     use super::*;
 
@@ -2043,7 +2042,7 @@ mod tests {
             Arc::new(desktop::FakeDesktop::new()),
             overlay.clone(),
             None,
-            deskdive::models::routing::build_models(&Default::default()).unwrap(),
+            lucius::models::routing::build_models(&Default::default()).unwrap(),
         )
         .await
         .unwrap();
@@ -2113,7 +2112,7 @@ mod tests {
 
     fn typo() -> Outcome {
         Outcome::NeedsChoice {
-            reason: "DESKDIVE_SESSION: 'mir' is not 'wayland' or 'x11'".into(),
+            reason: "LUCIUS_SESSION: 'mir' is not 'wayland' or 'x11'".into(),
             fallback: None,
         }
     }
@@ -2262,7 +2261,7 @@ mod tests {
         .unwrap();
         for command in [
             Command::Daemon(DaemonCommand::Run),
-            Cli::try_parse_from(["deskdive", "run", "--text-only"])
+            Cli::try_parse_from(["lucius", "run", "--text-only"])
                 .unwrap()
                 .command
                 .unwrap(),
@@ -2286,13 +2285,13 @@ mod tests {
         app.routing =
             configure_host_roles(&app, &store, &Command::Daemon(DaemonCommand::Run)).unwrap();
         assert_eq!(app.routing.brain.provider(), "peer");
-        deskdive::models::routing::build_models_for_app(&app, &store).unwrap();
+        lucius::models::routing::build_models_for_app(&app, &store).unwrap();
     }
 
     #[test]
     fn runtime_prices_the_catalog_default_and_shares_the_session_limit() {
-        use deskdive::config::SecretValue;
-        use deskdive::models::brain::Usage;
+        use lucius::config::SecretValue;
+        use lucius::models::brain::Usage;
         let dir = tempfile::tempdir().unwrap();
         let store = EnvFileStore::new(dir.path().join("env"));
         store.store("fixture", &SecretValue::new("test")).unwrap();

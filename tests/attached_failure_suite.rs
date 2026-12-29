@@ -1,9 +1,9 @@
-use deskdive::{
+use futures::future::BoxFuture;
+use lucius::{
     control::CommandOutcome,
     daemon::{DaemonIpc, IpcRequest, IpcResponse},
     host::IpcHost,
 };
-use futures::future::BoxFuture;
 use std::{
     io,
     sync::{Arc, Mutex},
@@ -74,7 +74,8 @@ pub mod support;
 #[cfg(unix)]
 mod resident {
     use super::*;
-    use deskdive::{
+    use futures::stream::{self, BoxStream};
+    use lucius::{
         audio::{AudioBackend, AudioError},
         config::{AppConfig, EnvFileStore},
         control::{self, SessionState},
@@ -85,7 +86,6 @@ mod resident {
         overlay::FakeOverlay,
         telemetry::JsonlLedger,
     };
-    use futures::stream::{self, BoxStream};
     use std::{path::Path, process::Stdio, time::Duration};
     use tokio::{
         io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -200,12 +200,12 @@ locale="en"
     #[tokio::test]
     async fn two_clients_audio_failure_follow_up_and_replacement() {
         const NAME: &str = "resident::two_clients_audio_failure_follow_up_and_replacement";
-        if std::env::var_os("DESKDIVE_REPORT_HOME").is_none() {
+        if std::env::var_os("LUCIUS_REPORT_HOME").is_none() {
             let home = tempfile::tempdir().unwrap();
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", NAME, "--nocapture"])
                 .env("HOME", home.path())
-                .env("DESKDIVE_REPORT_HOME", "1")
+                .env("LUCIUS_REPORT_HOME", "1")
                 .env_remove("RUST_LOG")
                 .output()
                 .unwrap();
@@ -249,7 +249,7 @@ locale="en"
         assert!(old.prompt_report);
         let nonce = old.instance.unwrap().nonce;
         let cli = |prompt: &str| {
-            tokio::process::Command::new(env!("CARGO_BIN_EXE_deskdive"))
+            tokio::process::Command::new(env!("CARGO_BIN_EXE_lucius"))
                 .args([
                     "--log",
                     "debug",
@@ -367,7 +367,7 @@ locale="en"
         let task = spawn_ipc_server(default_ipc_endpoint(), next.clone()).unwrap();
         assert!(matches!(
             other.prompt("PRIVATE_STALE".into()).await,
-            Err(deskdive::host::HostError::ProtocolMismatch(_))
+            Err(lucius::host::HostError::ProtocolMismatch(_))
         ));
         let status = next.control().status().await.unwrap();
         assert!(status.grant_owner.is_none() && !status.error_pause);
@@ -396,7 +396,7 @@ locale="en"
             assert_eq!(record["fields"]["http_status"], 400);
         }
         let record: serde_json::Value = serde_json::from_str(failed[0]).unwrap();
-        assert_eq!(record["target"], "deskdive::control");
+        assert_eq!(record["target"], "lucius::control");
         let fields = &record["fields"];
         assert_eq!(fields["http_status"], 400);
         for key in [
@@ -474,7 +474,7 @@ async fn lost_start_ack_only_polls_the_original_prompt_and_instance() {
         reply,
         (Some(CommandOutcome::Completed), None, Some("done".into()))
     );
-    assert!(start.elapsed() > deskdive::daemon::ipc::IPC_CLIENT_TIMEOUT);
+    assert!(start.elapsed() > lucius::daemon::ipc::IPC_CLIENT_TIMEOUT);
     let starts = ipc.starts.lock().unwrap();
     assert_eq!(starts.len(), 1);
     assert_eq!(*ipc.reads.lock().unwrap(), vec![starts[0]; 9]);

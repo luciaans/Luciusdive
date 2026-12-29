@@ -11,7 +11,7 @@ pub mod grounding;
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use lucius::{
     control::{ControlHandle, PauseCause, SessionState},
     desktop::{InputEvent, InputKind, InputSource},
 };
@@ -37,7 +37,7 @@ async fn actuating() -> (Arc<Harness>, ControlHandle) {
     let active = owner.clone();
     let source = support::envelope(&owner.status().await.unwrap());
     tokio::spawn(async move {
-        use deskdive::control::{Action, Update};
+        use lucius::control::{Action, Update};
         active
             .submit(source, Update::Ready(Action::Text("slow".into())))
             .await
@@ -160,7 +160,7 @@ async fn jitter_opposition_expiry_wrap_and_backlog() {
 
 #[tokio::test(start_paused = true)]
 async fn motion_resets_on_pause_resume_and_physical_f8() {
-    use deskdive::{
+    use lucius::{
         control::start_control,
         desktop::FakeDesktop,
         models::{
@@ -214,7 +214,7 @@ async fn motion_resets_on_pause_resume_and_physical_f8() {
     sender
         .unbounded_send(BrainEvent::FrameDelivery {
             epoch,
-            delivery: deskdive::frame::FrameDelivery::Sent(frame.observation_id),
+            delivery: lucius::frame::FrameDelivery::Sent(frame.observation_id),
         })
         .unwrap();
     let mut events = owner.events().await.unwrap();
@@ -304,7 +304,7 @@ async fn log_write_limit_during_physical_takeover() {
     let flood = std::thread::spawn(move || {
         let start = Wall::now();
         while !stop.load(Ordering::Acquire) && start.elapsed() < fixtures::WAIT {
-            tracing::warn!(name:"disk_full", target:"deskdive::logging", phase="write");
+            tracing::warn!(name:"disk_full", target:"lucius::logging", phase="write");
             std::thread::yield_now();
         }
     });
@@ -344,7 +344,7 @@ async fn log_write_limit_during_physical_takeover() {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn sigkill_recovery_queue() {
-    use deskdive::{
+    use lucius::{
         control::{HeldGroup, HeldKeys, HoldSpec},
         daemon::{DaemonIpc, IpcRequest, IpcResponse, LocalIpcClient},
         host::{
@@ -416,23 +416,23 @@ async fn sigkill_recovery_queue() {
     let mut leaks = 0;
     for round in 1..=5 {
         let home = tempfile::tempdir_in("/tmp").unwrap();
-        let config = home.path().join(".config/deskdive");
+        let config = home.path().join(".config/lucius");
         fs::create_dir_all(&config).unwrap();
         fs::write(
-            config.join("deskdive.toml"),
+            config.join("lucius.toml"),
             "version=1\n[routing]\nspeech='disabled'\n[control]\nmax_hold_ms=1000\n[logging]\nmax_file_bytes=0\n",
         ).unwrap();
-        let paths = deskdive::runtime_scope::RuntimePaths::for_root(
-            deskdive::runtime_scope::RuntimePaths::resolve()
+        let paths = lucius::runtime_scope::RuntimePaths::for_root(
+            lucius::runtime_scope::RuntimePaths::resolve()
                 .unwrap()
                 .root
                 .clone(),
-            deskdive::runtime_scope::RuntimeScope::from_display(display),
+            lucius::runtime_scope::RuntimeScope::from_display(display),
         );
         let socket = paths.endpoint;
         let client = Arc::new(LocalIpcClient::new(&socket));
         let daemon = || {
-            let mut cmd = Command::new(env!("CARGO_BIN_EXE_deskdive"));
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_lucius"));
             cmd.env_clear()
                 .env("PATH", std::env::var_os("PATH").unwrap())
                 .env("HOME", home.path())
@@ -466,7 +466,7 @@ async fn sigkill_recovery_queue() {
         };
         assert_eq!(state(), clean);
         let (mut process, host, first) = start().await;
-        let lock = fs::File::open(paths.scoped.join("deskdive.sock.lock")).unwrap();
+        let lock = fs::File::open(paths.scoped.join("lucius.sock.lock")).unwrap();
         let runtime = fs::File::open(paths.scoped.join("runtime.lock")).unwrap();
         let inode = socket.metadata().unwrap().ino();
         for f in [&lock, &runtime] {
@@ -646,8 +646,8 @@ async fn compound_stress_matrix() {
 
 mod compound {
     use super::*;
-    use deskdive::{config::AppConfig, control::TaskKind, desktop::FakeDesktop};
     use fixtures::{Path, Rig, WAIT, app, until};
+    use lucius::{config::AppConfig, control::TaskKind, desktop::FakeDesktop};
     use serde_json::{Value, json};
     use tokio::{
         io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -670,7 +670,7 @@ mod compound {
     }
 
     fn desktop() -> Arc<FakeDesktop> {
-        use deskdive::desktop::{MonitorInfo, Rect};
+        use lucius::desktop::{MonitorInfo, Rect};
         Arc::new(
             FakeDesktop::with_monitors(vec![MonitorInfo {
                 id: "primary".into(),
@@ -689,7 +689,7 @@ mod compound {
     }
 
     async fn queue_hold_wait_cancel_takeover(config: AppConfig, load: Load) {
-        use deskdive::{control::start_control, mcp::serve_rw};
+        use lucius::{control::start_control, mcp::serve_rw};
 
         let io = Arc::new(Harness::default());
         let desktop = desktop();
@@ -846,7 +846,7 @@ mod compound {
         // Hold the real stderr sink across transport loss and shutdown.
         let blocked = std::io::stderr().lock();
         for n in 0..load.count() * 32 {
-            tracing::warn!(name:"stream_drop",target:"deskdive::logging",index=n);
+            tracing::warn!(name:"stream_drop",target:"lucius::logging",index=n);
         }
         drop(ws);
         let ready = tokio::time::timeout(fixtures::WAIT, async {
@@ -906,7 +906,8 @@ mod compound {
 
 mod v052_compound {
     use super::*;
-    use deskdive::{
+    use futures::{SinkExt, StreamExt, future::BoxFuture};
+    use lucius::{
         audio::{AudioBackend, PlaybackPosition},
         config::{AppConfig, BackgroundConfig, EnvFileStore},
         control::*,
@@ -919,7 +920,6 @@ mod v052_compound {
         },
         session_events::{SessionEventStream, SessionFact},
     };
-    use futures::{SinkExt, StreamExt, future::BoxFuture};
     use serde_json::{Value, json};
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
     use tokio::{
@@ -1297,26 +1297,26 @@ mod v052_compound {
             fn play_24k<'a>(
                 &'a self,
                 _: Pcm,
-            ) -> BoxFuture<'a, Result<(), deskdive::audio::AudioError>> {
+            ) -> BoxFuture<'a, Result<(), lucius::audio::AudioError>> {
                 Box::pin(async { Ok(()) })
             }
             fn play_keyed_24k<'a>(
                 &'a self,
                 _: PlaybackKey,
                 _: Pcm,
-            ) -> BoxFuture<'a, Result<(), deskdive::audio::AudioError>> {
+            ) -> BoxFuture<'a, Result<(), lucius::audio::AudioError>> {
                 Box::pin(async { Ok(()) })
             }
             fn interrupted(&self, _: PlaybackPosition) {}
             fn flush_playback<'a>(
                 &'a self,
-            ) -> BoxFuture<'a, Result<(), deskdive::audio::AudioError>> {
+            ) -> BoxFuture<'a, Result<(), lucius::audio::AudioError>> {
                 self.flushes.fetch_add(1, SeqCst);
                 Box::pin(async { Ok(()) })
             }
             fn capture_16k(
                 &self,
-            ) -> futures::stream::BoxStream<'static, Result<Pcm, deskdive::audio::AudioError>>
+            ) -> futures::stream::BoxStream<'static, Result<Pcm, lucius::audio::AudioError>>
             {
                 Box::pin(futures::stream::empty())
             }
@@ -1333,8 +1333,8 @@ mod v052_compound {
             false,
             audio.clone(),
             PlaybackKey {
-                epoch: deskdive::models::brain::history::EpochId(1),
-                output_id: deskdive::models::OutputId(9),
+                epoch: lucius::models::brain::history::EpochId(1),
+                output_id: lucius::models::OutputId(9),
             },
             false,
         )
@@ -1358,8 +1358,8 @@ mod v052_compound {
                 false,
                 audio,
                 PlaybackKey {
-                    epoch: deskdive::models::brain::history::EpochId(1),
-                    output_id: deskdive::models::OutputId(10),
+                    epoch: lucius::models::brain::history::EpochId(1),
+                    output_id: lucius::models::OutputId(10),
                 },
                 true,
             )

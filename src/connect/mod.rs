@@ -1,4 +1,4 @@
-//! Host-specific DeskDive MCP registration.
+//! Host-specific Lucius MCP registration.
 pub mod descriptor;
 #[cfg(test)]
 mod tests;
@@ -8,7 +8,7 @@ use std::{fs, io, io::Write, path::Path};
 use toml_edit::{Array, DocumentMut, Item, Table};
 
 /// Codex starts MCP servers without the desktop session's variables, so its
-/// entry has to name the ones DeskDive needs. Only names are stored, because
+/// entry has to name the ones Lucius needs. Only names are stored, because
 /// some values change at every login.
 pub(crate) const CODEX_ENV_VARS: &[&str] = if cfg!(target_os = "linux") {
     &[
@@ -20,7 +20,7 @@ pub(crate) const CODEX_ENV_VARS: &[&str] = if cfg!(target_os = "linux") {
         "XDG_CURRENT_DESKTOP",
         "HYPRLAND_INSTANCE_SIGNATURE",
         "DBUS_SESSION_BUS_ADDRESS",
-        "DESKDIVE_SESSION",
+        "LUCIUS_SESSION",
     ]
 } else {
     &[]
@@ -111,7 +111,7 @@ fn update(host: HostKind, binary: Option<&str>, path: Option<&Path>) -> io::Resu
 }
 fn our_executable(command: &str) -> bool {
     // Only the absolute command emitted by this installation is ours. A
-    // wrapper can share both its basename and its arguments with DeskDive.
+    // wrapper can share both its basename and its arguments with Lucius.
     let path = Path::new(command);
     path.is_absolute() && std::env::current_exe().is_ok_and(|exe| exe == path)
 }
@@ -277,18 +277,18 @@ fn edit_mcp_servers(
             .or_insert_with(|| json!({}))
             .as_object_mut()
             .ok_or(io::ErrorKind::InvalidData)?;
-        if servers.contains_key("deskdive") {
+        if servers.contains_key("lucius") {
             return Ok(false);
         }
-        servers.insert("deskdive".into(), entry(command));
+        servers.insert("lucius".into(), entry(command));
     } else {
         let Some(servers) = map.get_mut(key).and_then(Value::as_object_mut) else {
             return Ok(false);
         };
-        if !servers.get("deskdive").is_some_and(managed) {
+        if !servers.get("lucius").is_some_and(managed) {
             return Ok(false);
         }
-        servers.remove("deskdive");
+        servers.remove("lucius");
         if servers.is_empty() {
             map.remove(key);
         }
@@ -308,14 +308,14 @@ fn edit_opencode_json(map: &mut Map<String, Value>, binary: Option<&str>) -> io:
             .or_insert_with(|| json!({}))
             .as_object_mut()
             .ok_or(io::ErrorKind::InvalidData)?;
-        if servers.contains_key("deskdive") {
+        if servers.contains_key("lucius") {
             return Ok(false);
         }
         let mut entry = json!({"type":"local","command":[command,"mcp"],"pool":true});
         if let Some(dir) = opencode_pool_cwd(command) {
             entry["cwd"] = json!(dir);
         }
-        servers.insert("deskdive".into(), entry);
+        servers.insert("lucius".into(), entry);
     } else {
         let Some(mcp) = map.get_mut("mcp").and_then(Value::as_object_mut) else {
             return Ok(false);
@@ -323,10 +323,10 @@ fn edit_opencode_json(map: &mut Map<String, Value>, binary: Option<&str>) -> io:
         let Some(servers) = mcp.get_mut("servers").and_then(Value::as_object_mut) else {
             return Ok(false);
         };
-        if !servers.get("deskdive").is_some_and(is_managed_opencode) {
+        if !servers.get("lucius").is_some_and(is_managed_opencode) {
             return Ok(false);
         }
-        servers.remove("deskdive");
+        servers.remove("lucius");
         if servers.is_empty() {
             mcp.remove("servers");
         }
@@ -347,7 +347,7 @@ fn edit_toml(raw: &str, binary: Option<&str>) -> io::Result<Option<(ConnectOutco
             .or_insert(Item::Table(Table::new()))
             .as_table_like_mut()
             .ok_or(io::ErrorKind::InvalidData)?;
-        if let Some(entry) = servers.get_mut("deskdive") {
+        if let Some(entry) = servers.get_mut("lucius") {
             if CODEX_ENV_VARS.is_empty() || !is_managed_toml(entry) {
                 return Ok(None);
             }
@@ -366,17 +366,17 @@ fn edit_toml(raw: &str, binary: Option<&str>) -> io::Result<Option<(ConnectOutco
             if !CODEX_ENV_VARS.is_empty() {
                 entry["env_vars"] = codex_env_vars();
             }
-            servers.insert("deskdive", Item::Table(entry));
+            servers.insert("lucius", Item::Table(entry));
             ConnectOutcome::Added
         }
     } else {
         let Some(servers) = doc.get_mut("mcp_servers").and_then(Item::as_table_like_mut) else {
             return Ok(None);
         };
-        if !servers.get("deskdive").is_some_and(is_managed_toml) {
+        if !servers.get("lucius").is_some_and(is_managed_toml) {
             return Ok(None);
         }
-        servers.remove("deskdive");
+        servers.remove("lucius");
         if servers.is_empty() {
             doc.remove("mcp_servers");
         }

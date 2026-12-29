@@ -1,24 +1,24 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$version = if ($env:DESKDIVE_VERSION) { $env:DESKDIVE_VERSION } else { 'latest' }
-$repo = 'https://github.com/lymvista/DeskDive'
-$base = if ($env:DESKDIVE_BASE_URL) {
-    $env:DESKDIVE_BASE_URL.TrimEnd('/')
+$version = if ($env:LUCIUS_VERSION) { $env:LUCIUS_VERSION } else { 'latest' }
+$repo = 'https://github.com/luciaans/Lucius'
+$base = if ($env:LUCIUS_BASE_URL) {
+    $env:LUCIUS_BASE_URL.TrimEnd('/')
 } elseif ($version -eq 'latest') {
     "$repo/releases/latest/download"
 } else {
     "$repo/releases/download/$version"
 }
-$bin = if ($env:DESKDIVE_INSTALL_DIR) {
-    if ([IO.Path]::IsPathRooted($env:DESKDIVE_INSTALL_DIR)) {
-        $env:DESKDIVE_INSTALL_DIR
+$bin = if ($env:LUCIUS_INSTALL_DIR) {
+    if ([IO.Path]::IsPathRooted($env:LUCIUS_INSTALL_DIR)) {
+        $env:LUCIUS_INSTALL_DIR
     } else {
-        [IO.Path]::Combine($ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath, $env:DESKDIVE_INSTALL_DIR)
+        [IO.Path]::Combine($ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath, $env:LUCIUS_INSTALL_DIR)
     }
 } else {
-    Join-Path $env:LOCALAPPDATA 'DeskDive\bin'
+    Join-Path $env:LOCALAPPDATA 'Lucius\bin'
 }
-$asset = 'deskdive-x86_64-pc-windows-msvc.zip'
+$asset = 'lucius-x86_64-pc-windows-msvc.zip'
 $bin = [IO.Directory]::CreateDirectory($bin).FullName
 $stage = [IO.Directory]::CreateDirectory((Join-Path $bin ([IO.Path]::GetRandomFileName()))).FullName
 try {
@@ -37,11 +37,11 @@ try {
 
     $unpacked = Join-Path $stage 'unpacked'
     Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
-    $files = @(Get-ChildItem -LiteralPath $unpacked -Recurse -File -Filter 'deskdive.exe')
+    $files = @(Get-ChildItem -LiteralPath $unpacked -Recurse -File -Filter 'lucius.exe')
     if ($files.Count -ne 1 -or $files[0].Length -eq 0) {
-        throw "Expected one deskdive.exe in $asset."
+        throw "Expected one lucius.exe in $asset."
     }
-    $destination = Join-Path $bin 'deskdive.exe'
+    $destination = Join-Path $bin 'lucius.exe'
     if ([IO.File]::Exists($destination)) {
         [IO.File]::Replace($files[0].FullName, $destination, (Join-Path $stage 'previous.exe'))
     } else {
@@ -56,4 +56,4 @@ if (($userPath -split ';') -notcontains $bin) {
     Write-Warning 'The install directory is not on your user PATH. For this session, run:'
     Write-Output ('$env:Path = ''' + $bin.Replace("'", "''") + ';'' + $env:Path')
 }
-Write-Output 'Next step: deskdive doctor'
+Write-Output 'Next step: lucius doctor'

@@ -1,6 +1,6 @@
 #[cfg(not(windows))]
-use deskdive::subprocess;
-use deskdive::{control, desktop, i18n, overlay, surface, tray};
+use lucius::subprocess;
+use lucius::{control, desktop, i18n, overlay, surface, tray};
 #[path = "control_support.rs"]
 pub mod support;
 #[path = "../src/tray/win32.rs"]
@@ -24,7 +24,7 @@ pub mod plan_contract;
 #[path = "../src/desktop/win32"]
 mod observation {
     use super::{Rect, rect};
-    use deskdive::overlay::hud_snapshot::{self, Exclusion};
+    use lucius::overlay::hud_snapshot::{self, Exclusion};
     use std::sync::Arc;
     use tiny_skia::Pixmap;
 
@@ -306,7 +306,7 @@ fn isolated_probe(test: &str) -> bool {
             "--nocapture",
             "--test-threads=1",
         ])
-        .env("DESKDIVE_WIN32_PROBE", test)
+        .env("LUCIUS_WIN32_PROBE", test)
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
@@ -330,7 +330,7 @@ fn isolated_probe(test: &str) -> bool {
 // Supply only the WinUser.h constants needed by the portable hook decoder here.
 #[cfg(not(windows))]
 mod input {
-    use deskdive::desktop::{F8Edge, InputEvent, InputKind, InputSource};
+    use lucius::desktop::{F8Edge, InputEvent, InputKind, InputSource};
 
     const VK_ESCAPE: u16 = 0x1b;
     const VK_F8: u16 = 0x77;
@@ -647,8 +647,8 @@ fn only_visible_native_password_managers_protect_the_intersecting_display() {
 
 #[test]
 fn private_executable_rules_agree_for_observation_semantics_and_input() {
-    use deskdive::config::BoundariesConfig;
     use desktop::{EntryPlatform::Windows, effective_visibility, matches_app};
+    use lucius::config::BoundariesConfig;
     let bounds = rect(-200, 0, 200, 100);
     for rule in ["Editor", "Editor.exe"] {
         let boundaries = BoundariesConfig {
@@ -685,7 +685,7 @@ fn private_executable_rules_agree_for_observation_semantics_and_input() {
 
 #[tokio::test]
 async fn display_selection_and_manager_policy_keep_separate_source_and_visibility_revisions() {
-    use deskdive::{
+    use lucius::{
         config::{BoundariesConfig, PrivacyConfig},
         desktop::{CaptureRequest, DesktopBackend, FakeDesktop, WindowInfo},
     };
@@ -769,11 +769,11 @@ async fn display_selection_and_manager_policy_keep_separate_source_and_visibilit
 
 #[tokio::test(start_paused = true)]
 async fn cropped_mixed_dpi_actions_land_on_the_observed_monitor_after_sendinput_scaling() {
-    use deskdive::desktop::{
+    use futures::{StreamExt, poll};
+    use lucius::desktop::{
         CaptureRequest, DesktopBackend, FakeDesktop, InputKind, MonitorInfo, MouseButton,
         NormPoint, Primitive,
     };
-    use futures::{StreamExt, poll};
     use tokio_util::sync::CancellationToken;
 
     let d = FakeDesktop::with_monitors(vec![
@@ -948,13 +948,13 @@ fn explorer_restart_republishes_registration_and_menu_uses_latest_locale() {
     let id = uuid::Uuid::new_v4();
     panel.last_trace = Some((id, 42));
     assert_eq!(win32::replay_label(&panel), Some(("回放上次轨迹", id, 42)));
-    panel.session_state = Some(deskdive::control::SessionState::Running);
+    panel.session_state = Some(lucius::control::SessionState::Running);
     assert!(win32::replay_label(&panel).is_none());
 }
 
 #[test]
 fn tray_recording_entry_tracks_the_acknowledged_snapshot() {
-    use deskdive::recording::RecordingState::*;
+    use lucius::recording::RecordingState::*;
     use overlay::PanelAction::*;
     let mut panel = overlay::panel::QuickPanel::default();
     panel.settings.locale = i18n::Locale::Ru;
@@ -1398,9 +1398,9 @@ fn official_windows_release_budget_from_unpacked_artifacts() {
     const WIN_X64_V051: u64 = 19_671_040;
     const WIN_X64_V052: u64 = 20_448_256; // official v0.5.2 (629a2292) unpacked PE
     const HARD_CEILING: u64 = 26_214_400; // 25 MiB
-    let baseline = size("DESKDIVE_OFFICIAL_V051_EXE");
+    let baseline = size("LUCIUS_OFFICIAL_V051_EXE");
     assert_eq!(baseline, WIN_X64_V051);
-    let candidate = size("DESKDIVE_OFFICIAL_CANDIDATE_EXE");
+    let candidate = size("LUCIUS_OFFICIAL_CANDIDATE_EXE");
     let growth = candidate.saturating_sub(baseline);
     let v052_delta = candidate as i64 - WIN_X64_V052 as i64;
     let review = candidate > 22 * MIB || growth > 2 * MIB;
@@ -1473,7 +1473,8 @@ async fn url_worker_cancellation_never_waits_for_the_os_call_to_return() {
 
 mod relinquishment {
     use super::{rect, support};
-    use deskdive::{
+    use futures::{StreamExt, stream::BoxStream};
+    use lucius::{
         control::{
             Action, ControlConfig, ControlHandle, GrantOwner, HeldGroup, HeldKeys, PauseCause,
             SessionState, Update, start_control,
@@ -1486,7 +1487,6 @@ mod relinquishment {
         models::{ModelBundle, NoopDecider},
         overlay::FakeOverlay,
     };
-    use futures::{StreamExt, stream::BoxStream};
     use std::{sync::Arc, time::Duration};
     use tokio::{task::JoinHandle, time::timeout};
     use tokio_util::sync::CancellationToken;
@@ -1516,7 +1516,7 @@ mod relinquishment {
 
     pub(super) async fn start_wait(
         control: &ControlHandle,
-    ) -> JoinHandle<Result<deskdive::control::ResultMsg, deskdive::control::ControlError>> {
+    ) -> JoinHandle<Result<lucius::control::ResultMsg, lucius::control::ControlError>> {
         control
             .acquire_grant(GrantOwner::Mcp, None)
             .await
@@ -1679,10 +1679,7 @@ mod relinquishment {
             bounds: Some(rect(0, 0, 1280, 720)),
         }));
         let capability = desktop.capabilities().intervention.unwrap();
-        assert_eq!(
-            capability.source,
-            deskdive::desktop::InterventionSource::Fake
-        );
+        assert_eq!(capability.source, lucius::desktop::InterventionSource::Fake);
         let control = controller(desktop.clone(), support::config()).await;
         let frame = desktop.observe(Default::default()).await.unwrap();
         let mut events = desktop.events();
@@ -1719,7 +1716,7 @@ mod relinquishment {
 }
 
 #[cfg(windows)]
-use deskdive::subprocess::{HelperError, TEARDOWN_GRACE};
+use lucius::subprocess::{HelperError, TEARDOWN_GRACE};
 #[cfg(windows)]
 #[path = "../src/subprocess/windows.rs"]
 mod helper_process;
@@ -1728,7 +1725,7 @@ mod helper_process;
 // either implementation part of the library's public API.
 #[cfg(windows)]
 mod daemon {
-    use deskdive::daemon::InstanceMetadata;
+    use lucius::daemon::InstanceMetadata;
     #[allow(dead_code)] // The pipe transport also contains the SID helpers.
     pub(crate) mod ipc {
         include!("../src/daemon/ipc/windows.rs");
@@ -1832,7 +1829,7 @@ mod private_store {
         let root = tempfile::tempdir()?;
         let legacy = root.path().join("legacy");
         fs::create_dir(&legacy)?;
-        let config = legacy.join("deskdive.toml");
+        let config = legacy.join("lucius.toml");
         let usage = legacy.join("usage-2026-12-22.jsonl");
         let log = legacy.join("daemon.log");
         fs::write(&config, b"version=1\n")?;
@@ -1868,7 +1865,7 @@ mod private_store {
     #[test]
     fn private_files_reject_extra_reader_without_powershell() -> io::Result<()> {
         const TEST: &str = "private_store::private_files_reject_extra_reader_without_powershell";
-        if std::env::var("DESKDIVE_WIN32_PROBE").as_deref() != Ok(TEST) {
+        if std::env::var("LUCIUS_WIN32_PROBE").as_deref() != Ok(TEST) {
             assert!(crate::isolated_probe(TEST));
             return Ok(());
         }
@@ -1987,8 +1984,8 @@ mod job_runtime {
     };
 
     const TEST: &str = "job_runtime::suspended_job_reaps_leader_and_stdout_holding_descendant";
-    const LEADER: &str = "deskdive-w39-job-leader";
-    const LEAF: &str = "deskdive-w39-job-leaf";
+    const LEADER: &str = "lucius-w39-job-leader";
+    const LEAF: &str = "lucius-w39-job-leaf";
 
     fn fixture_command(role: &str) -> Command {
         let mut command = Command::new(std::env::current_exe().unwrap());
@@ -2138,12 +2135,12 @@ mod job_runtime {
 
 #[tokio::test(start_paused = true)]
 async fn stalled_semantic_snapshot_has_independent_entry_capacity_and_restart_backoff() {
-    use deskdive::subprocess::STATELESS_TIMEOUT;
     use desktop::{
         EntryEvidence, EntryReason, EntrySource, EntryState, SemanticSnapshot, WindowIdentity,
         semantic::{SemanticCoordinator, SemanticProvider, SnapshotLimits},
     };
     use futures::{future::BoxFuture, poll};
+    use lucius::subprocess::STATELESS_TIMEOUT;
     use std::{
         sync::{
             Arc,
@@ -2219,7 +2216,7 @@ async fn stalled_semantic_snapshot_has_independent_entry_capacity_and_restart_ba
     assert_eq!(provider.0.load(Ordering::Relaxed), 2);
     drop(restarted);
     assert_eq!(
-        deskdive::subprocess::TEARDOWN_GRACE,
+        lucius::subprocess::TEARDOWN_GRACE,
         Duration::from_millis(100)
     );
 }
@@ -2227,7 +2224,8 @@ async fn stalled_semantic_snapshot_has_independent_entry_capacity_and_restart_ba
 #[cfg(windows)]
 mod native_contract {
     use super::{rect, relinquishment, support};
-    use deskdive::{
+    use futures::FutureExt;
+    use lucius::{
         control::DispatchDisposition,
         desktop::{
             AppCoverage, CaptureRequest, CheckResult, DesktopBackend, DesktopError,
@@ -2236,7 +2234,6 @@ mod native_contract {
         },
         subprocess::{HelperConfig, HelperKind, OsSupervisor, Supervisor},
     };
-    use futures::FutureExt;
     use serde_json::{Value, json};
     use std::{
         ptr::{null, null_mut},
@@ -2263,7 +2260,7 @@ mod native_contract {
         core::w,
     };
 
-    const CLASS: &str = "DeskDive.W3.9.Fixture";
+    const CLASS: &str = "Lucius.W3.9.Fixture";
     const SECRET: &str = "W39-test-password-value";
 
     enum WindowCommand {
@@ -2308,14 +2305,14 @@ mod native_contract {
                         hInstance: instance,
                         hCursor: LoadCursorW(null_mut(), IDC_ARROW),
                         hbrBackground: (COLOR_WINDOW as usize + 1) as _,
-                        lpszClassName: w!("DeskDive.W3.9.Fixture"),
+                        lpszClassName: w!("Lucius.W3.9.Fixture"),
                         ..Default::default()
                     };
                     assert_ne!(RegisterClassW(&class), 0);
                 });
                 let hwnd = CreateWindowExW(
                     extended,
-                    w!("DeskDive.W3.9.Fixture"),
+                    w!("Lucius.W3.9.Fixture"),
                     title.as_ptr(),
                     style,
                     bounds.x,
@@ -2662,7 +2659,7 @@ mod native_contract {
         fn live_region_reads_both_names_without_activation() {
             const TEST: &str =
                 "native_contract::msaa::live_region_reads_both_names_without_activation";
-            if std::env::var("DESKDIVE_WIN32_PROBE").as_deref() == Ok(TEST) {
+            if std::env::var("LUCIUS_WIN32_PROBE").as_deref() == Ok(TEST) {
                 probe();
                 return;
             }
@@ -2712,8 +2709,8 @@ mod native_contract {
 
     mod injected {
         use super::*;
-        use deskdive::desktop::{InputEvent, InputKind, InputSource, win32_plan};
         use futures::{StreamExt, stream::BoxStream};
+        use lucius::desktop::{InputEvent, InputKind, InputSource, win32_plan};
         use windows_sys::Win32::{
             Foundation::POINT,
             UI::{
@@ -2870,7 +2867,7 @@ mod native_contract {
                 }
                 assert_eq!(
                     owner.status().await.unwrap().state,
-                    deskdive::control::SessionState::Running
+                    lucius::control::SessionState::Running
                 );
             }
             owner.stop().await.unwrap();
@@ -2899,7 +2896,7 @@ mod native_contract {
     #[tokio::test]
     #[ignore = "requires two disjoint interactive Windows displays"]
     async fn configured_windows_source_tracks_foreground_without_revealing_excluded_metadata() {
-        use deskdive::config::{ControlSettings, DefaultCaptureSource};
+        use lucius::config::{ControlSettings, DefaultCaptureSource};
         let desktop = Win32Desktop::with_settings(&ControlSettings::default()).unwrap();
         let (initial, main) = primary(&desktop).await;
         let other = initial.monitors.iter().find(|m| !m.primary).unwrap();
@@ -3118,12 +3115,12 @@ mod native_contract {
     async fn uia_query(kind: HelperKind, request: Value) -> Value {
         let mut config = HelperConfig::new(
             kind,
-            env!("CARGO_BIN_EXE_deskdive").into(),
+            env!("CARGO_BIN_EXE_lucius").into(),
             64 * 1024,
             2 * 1024 * 1024,
         );
-        config.args.push("--deskdive-uia-helper".into());
-        assert_eq!(config.timeout, deskdive::subprocess::STATELESS_TIMEOUT);
+        config.args.push("--lucius-uia-helper".into());
+        assert_eq!(config.timeout, lucius::subprocess::STATELESS_TIMEOUT);
         // The protocol/property checks allow cold debug executable and COM
         // startup. The independent capacity test checks the production budget.
         config.timeout = Duration::from_secs(3);
@@ -3142,7 +3139,7 @@ mod native_contract {
 
     fn snapshot_request(apps: &[String]) -> Value {
         json!({"Snapshot": {
-            "binding": deskdive::surface::SurfaceBindingRef { surface_id: 1, binding_generation: 1 },
+            "binding": lucius::surface::SurfaceBindingRef { surface_id: 1, binding_generation: 1 },
             "topology_revision": 7,
             "excluded_apps": apps,
             "limits": {"nodes": 64, "depth": 5, "string_bytes": 4096, "timeout": {"secs": 2, "nanos": 0}}
@@ -3322,7 +3319,7 @@ mod native_contract {
 
         const QUERY: &str = "?q=a%2Fb&n=1+2";
         const FRAGMENT: &str = "#section%20one";
-        const PAGE: &str = r#"<!doctype html><script>fetch('/proof?search='+encodeURIComponent(location.search)+'&hash='+encodeURIComponent(location.hash));</script><p>DeskDive W3.9 URL fixture</p>"#;
+        const PAGE: &str = r#"<!doctype html><script>fetch('/proof?search='+encodeURIComponent(location.search)+'&hash='+encodeURIComponent(location.hash));</script><p>Lucius W3.9 URL fixture</p>"#;
         let desktop = Win32Desktop::new().unwrap();
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -3413,7 +3410,7 @@ mod native_contract {
 
 mod capture {
     use super::{overlay, rect, support::Harness};
-    use deskdive::{
+    use lucius::{
         bench::BenchSession,
         daemon::{LocalIpcClient, watch::Watcher},
         desktop::{CaptureRequest, DesktopBackend, FakeDesktop, MonitorInfo},
@@ -3555,8 +3552,8 @@ mod capture {
         let remote = IpcHost::new(Arc::new(LocalIpcClient::new("unused")));
         let desktop: &dyn DesktopBackend = &io;
         #[cfg(windows)]
-        let external = std::env::var_os("DESKDIVE_TEST_FOREIGN_HUD")
-            .map(|_| deskdive::desktop::Win32Desktop::new().unwrap());
+        let external = std::env::var_os("LUCIUS_TEST_FOREIGN_HUD")
+            .map(|_| lucius::desktop::Win32Desktop::new().unwrap());
         #[cfg(windows)]
         let desktop = external
             .as_ref()
@@ -3570,8 +3567,8 @@ mod capture {
             io.fail_capture.store(true, Ordering::Relaxed);
             assert!(matches!(
                 session.capture(desktop).await,
-                Err(deskdive::bench::BenchError::Desktop(
-                    deskdive::desktop::DesktopError::Unavailable(_)
+                Err(lucius::bench::BenchError::Desktop(
+                    lucius::desktop::DesktopError::Unavailable(_)
                 ))
             ));
         }
@@ -3580,7 +3577,7 @@ mod capture {
     #[cfg(windows)]
     mod native {
         use super::*;
-        use deskdive::{
+        use lucius::{
             desktop::{Observation, Win32Desktop},
             overlay::{
                 CaptureStrategy, HudOptions, NativeOverlay, OverlayShape, PillState, Scene,
@@ -3604,7 +3601,7 @@ mod capture {
             core::w,
         };
 
-        // Independent screen reader. Deliberately bypass the DeskDive capture
+        // Independent screen reader. Deliberately bypass the Lucius capture
         // guard so this can see the same layered pixels as an external client.
         fn external(x: i32, y: i32) -> [u8; 3] {
             unsafe {
@@ -3643,7 +3640,7 @@ mod capture {
             unsafe {
                 let mut hwnd = null_mut();
                 loop {
-                    hwnd = FindWindowExW(null_mut(), hwnd, w!("DeskDive.Layer"), null());
+                    hwnd = FindWindowExW(null_mut(), hwnd, w!("Lucius.Layer"), null());
                     if hwnd.is_null() {
                         break;
                     }
@@ -3659,7 +3656,7 @@ mod capture {
                     } else {
                         exposed += 1;
                         assert_eq!(affinity, WDA_NONE);
-                        assert!(GetPropW(hwnd, w!("DeskDive.Pill")).is_null());
+                        assert!(GetPropW(hwnd, w!("Lucius.Pill")).is_null());
                         let style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
                         assert_ne!(style & WS_EX_TRANSPARENT, 0);
                         assert_ne!(style & WS_EX_NOACTIVATE, 0);
@@ -3714,7 +3711,7 @@ mod capture {
             // The child has neither the visibility callback nor a HUD snapshot.
             let child = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "capture::observe_only_and_attached_bench_propagate_native_capture_unavailability"])
-                .env("DESKDIVE_TEST_FOREIGN_HUD", "1")
+                .env("LUCIUS_TEST_FOREIGN_HUD", "1")
                 .output().unwrap();
             assert!(
                 child.status.success()
@@ -3781,8 +3778,8 @@ mod capture {
             if share {
                 scene.pill = PillState::Paused;
                 let context = overlay::HudContext {
-                    handoff: Some(deskdive::control::HandoffStatus {
-                        app_scope: deskdive::control::AppScope::Unrestricted,
+                    handoff: Some(lucius::control::HandoffStatus {
+                        app_scope: lucius::control::AppScope::Unrestricted,
                         local_resume_required: true,
                         handoff_ready: Some(true),
                     }),

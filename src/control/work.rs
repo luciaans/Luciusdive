@@ -653,6 +653,7 @@ impl Work {
                         ResolvedStep::LaunchApp(native::resolve_launch(self, target).await?)
                     }
                     "focus_window" => ResolvedStep::FocusWindow(target.clone()),
+                    "close_app" => ResolvedStep::CloseApp(target.clone()),
                     "clipboard_paste" if target.is_empty() => ResolvedStep::Key {
                         chord: self.desktop.paste_chord(),
                     },
@@ -1007,6 +1008,68 @@ impl Work {
                             Primitive::Text(target)
                         };
                         (self.apply(&before, primitive).await?, None)
+                    }
+                    "close_app" => {
+                        native::validate_focus_target(&target)?;
+                        let needle = target.trim().to_ascii_lowercase();
+                        let needle_base = needle.strip_suffix(".exe").unwrap_or(&needle);
+                        let candidates = self
+                            .wait(self.desktop.list_windows())
+                            .await?
+                            .ok_or_else(|| {
+                                DesktopError::Unavailable("Window enumeration unavailable".into())
+                            })?;
+                        let ids: Vec<String> = match pick_focus_window(&candidates, &target) {
+                            FocusMatch::Unique(chosen) => vec![chosen.id.clone()],
+                            FocusMatch::Ambiguous(matches) => {
+                                matches.into_iter().map(|w| w.id.clone()).collect()
+                            }
+                            FocusMatch::None => candidates
+                                .iter()
+                                .filter(|w| {
+                                    let is_self = w
+                                        .app
+                                        .as_deref()
+                                        .is_some_and(|a| a.eq_ignore_ascii_case("electron.exe"))
+                                        && w.title.eq_ignore_ascii_case("Lucius");
+                                    if is_self && needle_base != "lucius" {
+                                        return false;
+                                    }
+                                    let app_match = w.app.as_deref().is_some_and(|a| {
+                                        let al = a.to_ascii_lowercase();
+                                        let ab = al.strip_suffix(".exe").unwrap_or(&al);
+                                        ab == needle_base || ab.contains(needle_base)
+                                    });
+                                    let title_match =
+                                        w.title.to_ascii_lowercase().contains(needle_base);
+                                    app_match || title_match
+                                })
+                                .map(|w| w.id.clone())
+                                .collect(),
+                        };
+                        if ids.is_empty() {
+                            return Ok(ResultMsg::Failed(format!(
+                                "No open window matching \"{target}\"."
+                            )));
+                        }
+                        let closed = native::close_window_ids(&ids)?;
+                        if closed == 0 {
+                            return Ok(ResultMsg::Failed(format!(
+                                "Could not send close signal to \"{target}\"."
+                            )));
+                        }
+                        let receipt = Receipt {
+                            observation_id: id,
+                            started_at,
+                            completed_at: Instant::now(),
+                        };
+                        return Ok(ResultMsg::Verified(Evidence {
+                            observation_id: id,
+                            verdict: Verdict::Confirmed {
+                                reason: format!("Closed {closed} window(s) for \"{target}\""),
+                            },
+                            elapsed: receipt.started_at.elapsed(),
+                        }));
                     }
                     "focus_window" => {
                         native::validate_focus_target(&target)?;

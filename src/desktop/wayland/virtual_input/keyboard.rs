@@ -123,7 +123,7 @@ pub(super) struct Keyboard {
 
 fn upload(device: &ZwpVirtualKeyboardV1, text: &str) -> Result<(), DesktopError> {
     // SAFETY: a successful memfd_create returns a new fd owned by this File.
-    let fd = unsafe { libc::memfd_create(c"deskdive-keymap".as_ptr(), libc::MFD_CLOEXEC) };
+    let fd = unsafe { libc::memfd_create(c"lucius-keymap".as_ptr(), libc::MFD_CLOEXEC) };
     if fd < 0 {
         return Err(unavailable());
     }

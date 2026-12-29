@@ -19,23 +19,23 @@ fn main() {
             .clone()
             .file(fixture)
             .cargo_metadata(false)
-            .compile("deskdive_capture_fixture");
+            .compile("lucius_capture_fixture");
         let recorder = "src/recording/macos_recorder.m";
         println!("cargo:rerun-if-changed={recorder}");
-        build.clone().file(recorder).compile("deskdive_recorder");
+        build.clone().file(recorder).compile("lucius_recorder");
         let stream = "src/desktop/macos/observation_stream.m";
         println!("cargo:rerun-if-changed={stream}");
         build
             .clone()
             .file(stream)
-            .compile("deskdive_observation_stream");
+            .compile("lucius_observation_stream");
         let input = "src/overlay/macos/input.m";
         println!("cargo:rerun-if-changed={input}");
-        build.clone().file(input).compile("deskdive_input");
+        build.clone().file(input).compile("lucius_input");
         let ocr = "src/desktop/semantic/ocr_macos.m";
         println!("cargo:rerun-if-changed={ocr}");
-        build.clone().file(ocr).compile("deskdive_ocr");
-        build.file(file).compile("deskdive_capture");
+        build.clone().file(ocr).compile("lucius_ocr");
+        build.file(file).compile("lucius_capture");
         for framework in [
             "AVFoundation",
             "VideoToolbox",
@@ -80,8 +80,8 @@ fn embed_windows_version_info() {
         let str_ver = format!("{major}.{minor}.{patch}.0");
 
         let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("missing OUT_DIR"));
-        let rc_path = out_dir.join("deskdive.rc");
-        let res_path = out_dir.join("deskdive.res");
+        let rc_path = out_dir.join("lucius.rc");
+        let res_path = out_dir.join("lucius.res");
 
         let rc_source = format!(
             "1 VERSIONINFO\n\
@@ -97,12 +97,12 @@ BEGIN\n\
   BEGIN\n\
     BLOCK \"040904B0\"\n\
     BEGIN\n\
-      VALUE \"FileDescription\", \"DeskDive\\0\"\n\
+      VALUE \"FileDescription\", \"Lucius\\0\"\n\
       VALUE \"FileVersion\", \"{str_ver}\\0\"\n\
-      VALUE \"InternalName\", \"deskdive\\0\"\n\
-      VALUE \"LegalCopyright\", \"DeskDive contributors (MIT OR Apache-2.0)\\0\"\n\
-      VALUE \"OriginalFilename\", \"deskdive.exe\\0\"\n\
-      VALUE \"ProductName\", \"DeskDive\\0\"\n\
+      VALUE \"InternalName\", \"lucius\\0\"\n\
+      VALUE \"LegalCopyright\", \"Lucius contributors (MIT OR Apache-2.0)\\0\"\n\
+      VALUE \"OriginalFilename\", \"lucius.exe\\0\"\n\
+      VALUE \"ProductName\", \"Lucius\\0\"\n\
       VALUE \"ProductVersion\", \"{str_ver}\\0\"\n\
     END\n\
   END\n\
@@ -134,6 +134,6 @@ END\n"
             );
         }
 
-        println!("cargo:rustc-link-arg-bin=deskdive={}", res_path.display());
+        println!("cargo:rustc-link-arg-bin=lucius={}", res_path.display());
     }
 }

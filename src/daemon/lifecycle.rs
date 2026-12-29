@@ -202,4 +202,4 @@ pub struct ShellStatus {
     pub error: Option<String>,
 }
 
-pub const SHELL_SCOPE: &str = "DeskDive enforces boundaries on desktop actions sent through its MCP tools. The agent's own shell, files and other tools follow its own permissions.";
+pub const SHELL_SCOPE: &str = "Lucius enforces boundaries on desktop actions sent through its MCP tools. The agent's own shell, files and other tools follow its own permissions.";

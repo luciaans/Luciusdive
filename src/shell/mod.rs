@@ -38,7 +38,7 @@ pub enum ShellRouteError {
     #[error("Choose a model profile for shell relay.")]
     Unconfigured,
     #[error(
-        "This backend runs a continuous realtime session. Run it directly in DeskDive's native mode, or choose a turn-based HTTP model profile for shell relay."
+        "This backend runs a continuous realtime session. Run it directly in Lucius's native mode, or choose a turn-based HTTP model profile for shell relay."
     )]
     RequiresTurnHttp,
     #[error("This shell and model profile use incompatible request formats.")]

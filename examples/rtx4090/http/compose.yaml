@@ -9,7 +9,7 @@
 services:
   vlm:
     image: vllm/vllm-openai@${VLLM_IMAGE_DIGEST:?pin image digest sha256:... before offline replay}
-    container_name: deskdive-rtx4090-vlm
+    container_name: lucius-rtx4090-vlm
     network_mode: host
     restart: unless-stopped
     gpus: all
@@ -37,7 +37,7 @@ services:
 
   stt:
     image: fedirz/faster-whisper-server@${STT_IMAGE_DIGEST:?pin image digest sha256:... before offline replay}
-    container_name: deskdive-rtx4090-stt
+    container_name: lucius-rtx4090-stt
     network_mode: host
     restart: unless-stopped
     gpus: all
@@ -51,7 +51,7 @@ services:
 
   tts:
     image: ghcr.io/remsky/kokoro-fastapi-gpu@${TTS_IMAGE_DIGEST:?pin image digest sha256:... before offline replay}
-    container_name: deskdive-rtx4090-tts
+    container_name: lucius-rtx4090-tts
     network_mode: host
     restart: unless-stopped
     gpus: all
@@ -64,7 +64,7 @@ services:
 
   grounder:
     image: vllm/vllm-openai@${VLLM_IMAGE_DIGEST:?pin image digest sha256:... before offline replay}
-    container_name: deskdive-rtx4090-grounder
+    container_name: lucius-rtx4090-grounder
     network_mode: host
     restart: unless-stopped
     gpus: all

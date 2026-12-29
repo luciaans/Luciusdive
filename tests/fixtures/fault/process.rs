@@ -7,7 +7,7 @@ use std::{
 };
 use tokio::process::Command;
 
-pub const BIN: &str = env!("CARGO_BIN_EXE_deskdive");
+pub const BIN: &str = env!("CARGO_BIN_EXE_lucius");
 pub const RUN: &[&str] = &["run", "--headless", "--text-only", "--prompt", PROMPT];
 
 pub struct Home {
@@ -19,7 +19,7 @@ pub struct Home {
 impl Home {
     pub fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
-        let config = root.path().join(".config/deskdive");
+        let config = root.path().join(".config/lucius");
         fs::create_dir_all(&config).unwrap();
         let logs = root.path().join("logs");
         fs::create_dir(&logs).unwrap();
@@ -27,7 +27,7 @@ impl Home {
     }
 
     pub fn configure(&self, toml: &str) {
-        fs::write(self.config.join("deskdive.toml"), toml).unwrap();
+        fs::write(self.config.join("lucius.toml"), toml).unwrap();
     }
 
     pub fn command(&self, args: &[&str]) -> Command {
@@ -81,7 +81,7 @@ impl Home {
 
     pub async fn bootstrap_error(&self, code: i32) -> Value {
         let mut cmd = self.command(&["daemon", "run"]);
-        cmd.env("DESKDIVE_DAEMON_BOOTSTRAP", "1");
+        cmd.env("LUCIUS_DAEMON_BOOTSTRAP", "1");
         let out = run(cmd).await;
         out.exit(code);
         assert!(out.stdout.is_empty());
@@ -146,7 +146,7 @@ impl Home {
             .collect();
         assert_eq!(failures.len(), count, "{log:?}");
         for record in failures {
-            assert_eq!(record["target"], "deskdive::control");
+            assert_eq!(record["target"], "lucius::control");
             let fields = &record["fields"];
             assert_eq!(fields["stage"], stage);
             assert_eq!(fields["kind"], kind);
@@ -236,7 +236,7 @@ pub mod linux {
             cmd.env("DISPLAY", &self.name)
                 .env("XAUTHORITY", self.authority.path())
                 .env_remove("WAYLAND_DISPLAY")
-                .env("DESKDIVE_SESSION", "x11");
+                .env("LUCIUS_SESSION", "x11");
         }
 
         pub async fn start() -> Self {
@@ -340,7 +340,7 @@ pub mod linux {
             display.attach(&mut cmd);
             let mut child = cmd
                 .arg(home.logs.join("resident.log"))
-                .env("DESKDIVE_DAEMON_BOOTSTRAP", "1")
+                .env("LUCIUS_DAEMON_BOOTSTRAP", "1")
                 .spawn()
                 .unwrap();
             // The daemon closes its private bootstrap writer only after IPC bind.
@@ -482,7 +482,7 @@ pub async fn terminal(mut cmd: Command, trigger: Option<(&str, &[u8])>) -> Repor
 
 #[cfg(target_os = "macos")]
 pub async fn macos_capture_guard() -> tokio::sync::MutexGuard<'static, ()> {
-    use deskdive::desktop::{DesktopBackend, MacDesktop};
+    use lucius::desktop::{DesktopBackend, MacDesktop};
     static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     static WARM: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
     let guard = LOCK.lock().await;

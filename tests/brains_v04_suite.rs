@@ -4,15 +4,15 @@ pub mod fixture;
 pub mod support;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use deskdive::{
+use futures::{SinkExt, StreamExt, TryStreamExt, stream};
+use image::{GenericImageView, RgbaImage};
+use lucius::{
     config::{AppConfig, EnvFileStore},
     control::{Action, Envelope, SessionState, Update},
     models::{
         BrainEvent, BrainInput, ModelCapabilities, TurnAuthority, routing::build_models_for_app,
     },
 };
-use futures::{SinkExt, StreamExt, TryStreamExt, stream};
-use image::{GenericImageView, RgbaImage};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 use support::{Harness, envelope};
@@ -234,7 +234,7 @@ async fn stale_withdrawal_cannot_cancel_the_replacement_turn() {
 
 #[tokio::test]
 async fn late_active_withdrawal_preserves_the_next_turn_and_its_finish() {
-    use deskdive::desktop::Primitive;
+    use lucius::desktop::Primitive;
 
     let io = duplex();
     let control = io.start().await;

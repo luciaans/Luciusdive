@@ -1,12 +1,12 @@
-use deskdive::desktop::*;
+use lucius::desktop::*;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 #[path = "control_support.rs"]
 pub mod support;
 
-fn control_settings(settings: &str) -> deskdive::control::ControlConfig {
-    let app = deskdive::config::AppConfig::from_toml_str(&format!(
+fn control_settings(settings: &str) -> lucius::control::ControlConfig {
+    let app = lucius::config::AppConfig::from_toml_str(&format!(
         "version = 1\n[routing]\n[control]\n{settings}"
     ))
     .unwrap();
@@ -16,7 +16,7 @@ fn control_settings(settings: &str) -> deskdive::control::ControlConfig {
 #[tokio::test]
 async fn interrupt_on_external_input_changes_takeover_only_for_other_injectors() {
     use InputSource::*;
-    use deskdive::control::{PauseCause, SessionState};
+    use lucius::control::{PauseCause, SessionState};
 
     for (settings, source, cause) in [
         ("", ExternalInjected, None),
@@ -54,11 +54,11 @@ async fn interrupt_on_external_input_changes_takeover_only_for_other_injectors()
 
 #[tokio::test]
 async fn unknown_text_focus_confirm_requires_a_matching_ax_window_and_local_review() {
-    use deskdive::{
+    use futures::{future::BoxFuture, stream::BoxStream};
+    use lucius::{
         control::{Action, ControlError, ResultMsg, ReviewRejection, Update, start_control},
         models::{ModelBundle, NoopDecider},
     };
-    use futures::{future::BoxFuture, stream::BoxStream};
 
     struct Quartz(Arc<support::Harness>);
     impl DesktopBackend for Quartz {
@@ -159,7 +159,7 @@ async fn unknown_text_focus_confirm_requires_a_matching_ax_window_and_local_revi
                 );
                 assert_eq!(
                     status.state,
-                    deskdive::control::SessionState::Paused,
+                    lucius::control::SessionState::Paused,
                     "{status:?}"
                 );
             } else {
@@ -292,7 +292,7 @@ fn mixed_scale_physical_input_round_trips_on_each_display() {
 
 #[test]
 fn blank_frames_ignore_alpha_and_end_at_the_first_drawn_pixel() {
-    use deskdive::frame::is_blank;
+    use lucius::frame::is_blank;
     for alpha in [0, 255] {
         let mut image = image::RgbaImage::from_pixel(64, 32, image::Rgba([0, 0, 0, alpha]));
         assert!(is_blank(&image));
@@ -400,7 +400,7 @@ fn window_activation_requires_acceptance_and_the_exact_foreground_hwnd() {
 
 #[tokio::test]
 async fn open_url_reconciles_only_a_unique_handler_and_the_exact_foreground_hwnd() {
-    use deskdive::{
+    use lucius::{
         control::{Evidence, ResultMsg},
         models::Verdict,
     };

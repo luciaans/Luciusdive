@@ -612,7 +612,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "deskdive"
+name = "lucius"
 version = "0.5.2"
 dependencies = [
  "base64 0.23.1",

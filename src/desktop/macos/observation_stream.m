@@ -90,7 +90,7 @@ typedef enum { DDOff, DDStarting, DDRunning, DDStopping } DDPhase;
 @implementation DDObservation
 - (instancetype)init {
     if ((self = [super init])) {
-        queue = dispatch_queue_create("deskdive.observation", DISPATCH_QUEUE_SERIAL);
+        queue = dispatch_queue_create("lucius.observation", DISPATCH_QUEUE_SERIAL);
         callbacks = dispatch_group_create();
         atomic_init(&userStopped, false);
         atomic_init(&revision, 0);

@@ -1,11 +1,10 @@
 [package]
-name = "deskdive"
+name = "lucius"
 version = "0.5.2"
 edition = "2024"
 rust-version = "1.89"
 description = "Native Rust real-time voice and vision desktop control agent"
-repository = "https://github.com/lymvista/DeskDive"
-homepage = "https://deskdive.dev/"
+repository = "https://github.com/luciaans/Lucius"
 license = "MIT OR Apache-2.0"
 
 [features]

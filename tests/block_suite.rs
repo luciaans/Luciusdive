@@ -1,14 +1,14 @@
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use futures::{FutureExt, StreamExt, future::BoxFuture, stream::BoxStream};
+use lucius::{
     control::*,
     desktop::*,
     models::{BrainEvent, BrainInput, ModelBundle, NoopDecider, Target, brain::MotorMode},
     overlay::HudPresentation,
     session_events::{SessionEvent, SessionEventStream, SessionFact},
 };
-use futures::{FutureExt, StreamExt, future::BoxFuture, stream::BoxStream};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use support::{Harness, config, envelope};
@@ -66,7 +66,7 @@ async fn bounds_and_guide_limit_action_blocks() {
 async fn dry_run_previews_without_actuation() {
     let (io, h) = start(TaskKind::Plan).await;
     let click = |x| ActionBlockStep::Click {
-        target: deskdive::models::Target::Point(NormPoint { x, y: 0.5 }),
+        target: lucius::models::Target::Point(NormPoint { x, y: 0.5 }),
         button: MouseButton::Left,
         count: 1,
     };
@@ -89,7 +89,7 @@ async fn dry_run_previews_without_actuation() {
     );
     assert!(matches!(
         previews[1].geometry,
-        deskdive::overlay::PreviewGeometry::Drag {
+        lucius::overlay::PreviewGeometry::Drag {
             from: (-20, _),
             to: (619, _)
         }
@@ -421,7 +421,7 @@ async fn partial_text_aborts_the_block_without_counting_the_prefix_or_running_th
 
 #[tokio::test]
 async fn correlated_partial_text_returns_the_same_non_retryable_receipt_on_lookup() {
-    use deskdive::host::{
+    use lucius::host::{
         ActRequest, Assessment, ExternalAction, ExternalHost, ExternalReply,
         ExternalRequest as Request, RequestId, RequestState, SubmissionOutcome,
     };
@@ -517,8 +517,8 @@ impl DesktopBackend for Editor {
     }
     fn preflight<'a>(
         &'a self,
-        target: &'a deskdive::desktop::TargetBinding,
-    ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+        target: &'a lucius::desktop::TargetBinding,
+    ) -> BoxFuture<'a, lucius::desktop::CheckResult> {
         self.0.preflight(target)
     }
     fn observe(&self, request: CaptureRequest) -> BoxFuture<'_, Result<Observation, DesktopError>> {
@@ -820,7 +820,7 @@ async fn standalone_clicks_on_unchanged_frames_leave_the_session_ready() {
 
 #[tokio::test]
 async fn contradicted_click_aborts_but_ambiguous_pixels_allow_a_fresh_step() {
-    use deskdive::models::{Check, Ctx, ModelError, Verdict, Verify};
+    use lucius::models::{Check, Ctx, ModelError, Verdict, Verify};
 
     struct Verification(Verdict);
     impl Verify for Verification {
@@ -861,7 +861,7 @@ async fn contradicted_click_aborts_but_ambiguous_pixels_allow_a_fresh_step() {
         .await
         .unwrap();
         let click = ActionBlockStep::Click {
-            target: deskdive::models::Target::Query("Save".into()),
+            target: lucius::models::Target::Query("Save".into()),
             button: MouseButton::Left,
             count: 1,
         };
@@ -889,9 +889,7 @@ async fn contradicted_click_aborts_but_ambiguous_pixels_allow_a_fresh_step() {
 
 #[tokio::test]
 async fn repeated_mcp_moves_defer_capture_until_the_next_input() {
-    use deskdive::host::{
-        Assessment, Host, LocalHost, PostAction, SubmissionOutcome, SubmitOptions,
-    };
+    use lucius::host::{Assessment, Host, LocalHost, PostAction, SubmissionOutcome, SubmitOptions};
 
     let (io, h) = start(TaskKind::Run).await;
     let host = LocalHost::new(h.clone());
@@ -974,14 +972,14 @@ async fn brain_can_cancel_block_using_starting_observation_after_step_one() {
 
 mod still {
     use super::*;
-    use deskdive::{
+    use futures::channel::mpsc::UnboundedSender;
+    use lucius::{
         i18n::MsgKey,
         overlay::{
             FakeOverlay, HudContext, NoopOverlay, Overlay, OverlayError, OverlayEvent,
             PresentationSlot, Scene,
         },
     };
-    use futures::channel::mpsc::UnboundedSender;
     use std::{path::Path, time::Duration};
     use tokio::{sync::mpsc, time::timeout};
 
@@ -1265,7 +1263,7 @@ async fn headless_boundary_denial_reports_the_executed_prefix() {
         .blocked_actions
         .push(policy::ActionClass::Key);
     let c = io
-        .start_with_overlay(cfg, Arc::new(deskdive::overlay::NoopOverlay::new()))
+        .start_with_overlay(cfg, Arc::new(lucius::overlay::NoopOverlay::new()))
         .await;
     let result = submit(
         &c,

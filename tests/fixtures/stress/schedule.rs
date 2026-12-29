@@ -2,12 +2,12 @@
 //! after an IPC barrier, without stretching each interval by scheduler jitter.
 use super::Desktop;
 use crate::fixtures::Rig;
-use deskdive::{
+use futures::future::join_all;
+use lucius::{
     daemon::{DaemonIpc, IpcRequest, IpcResponse, LocalIpcClient},
     desktop::{InputEvent, InputKind, InputSource},
     mcp::serve_rw_over_ipc,
 };
-use futures::future::join_all;
 use serde_json::{Value, json};
 use std::{
     sync::{Arc, atomic::Ordering},
@@ -133,7 +133,7 @@ impl<'a> Burst<'a> {
                 at,
                 kind: InputKind::Motion { dx, dy: 0. },
             });
-            tracing::trace!(target:"deskdive::control",sample=self.count,"stress_motion");
+            tracing::trace!(target:"lucius::control",sample=self.count,"stress_motion");
         }
         let sent = std::time::Instant::now();
         // Status is ordered behind ready intervention events. Check actual

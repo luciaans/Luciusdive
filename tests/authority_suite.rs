@@ -11,7 +11,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use deskdive::{
+use futures::{
+    StreamExt,
+    future::BoxFuture,
+    stream::{self, BoxStream},
+};
+use lucius::{
     config::{AppConfig, EnvFileStore, MemoryStore},
     control::*,
     desktop::*,
@@ -25,11 +30,6 @@ use deskdive::{
         TelemetryEvent, TelemetrySink,
         history::{HistoryAction, HistoryDescriptor, HistoryDisposition},
     },
-};
-use futures::{
-    StreamExt,
-    future::BoxFuture,
-    stream::{self, BoxStream},
 };
 use support::{Harness, config, envelope, query_click};
 use tokio::{sync::mpsc, time::timeout};
@@ -66,7 +66,7 @@ fn text(value: &str) -> Update {
 
 #[tokio::test]
 async fn four_turns_replace_screen_truth_after_failed_action_and_external_app_switches() {
-    use deskdive::{
+    use lucius::{
         config::{MemoryRevision, MemorySnapshot, ProviderCacheConfig},
         session_events::{SessionEventStream, SessionFact},
     };
@@ -233,7 +233,7 @@ async fn lost_explicit_capture_monitor_never_falls_back_to_another_output() {
 
 #[tokio::test]
 async fn elevated_target_uses_the_input_unavailable_wire_code_with_specific_detail() {
-    use deskdive::session_events::{SessionEventStream, SessionFact};
+    use lucius::session_events::{SessionEventStream, SessionFact};
     let io = Arc::new(Harness::default());
     io.preflight
         .lock()
@@ -420,8 +420,8 @@ struct Monitored {
 impl DesktopBackend for Monitored {
     fn preflight<'a>(
         &'a self,
-        target: &'a deskdive::desktop::TargetBinding,
-    ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+        target: &'a lucius::desktop::TargetBinding,
+    ) -> BoxFuture<'a, lucius::desktop::CheckResult> {
         self.desktop.preflight(target)
     }
     fn capabilities(&self) -> Capabilities {
@@ -624,7 +624,7 @@ async fn intervention_capability_and_live_input_monitor_are_independent_prerequi
 }
 
 fn isolated_memory(test: &str) -> Option<(ControlConfig, MemoryStore)> {
-    const CHILD: &str = "DESKDIVE_CONTROL_MEMORY_HOME";
+    const CHILD: &str = "LUCIUS_CONTROL_MEMORY_HOME";
     if std::env::var_os(CHILD).is_none() {
         let root = tempfile::tempdir().unwrap();
         assert!(
@@ -644,7 +644,7 @@ fn isolated_memory(test: &str) -> Option<(ControlConfig, MemoryStore)> {
     let mut cfg = config();
     cfg.memory.enabled = true;
     let store = MemoryStore::new(
-        deskdive::config::default_config_dir().unwrap(),
+        lucius::config::default_config_dir().unwrap(),
         &cfg.memory.profile,
     )
     .unwrap();
@@ -858,7 +858,7 @@ timeout_secs = 7
 
 #[tokio::test]
 async fn attached_disabled_brain_rejects_before_contending_for_the_mcp_grant() {
-    use deskdive::{
+    use lucius::{
         daemon::{DaemonServer, IpcRequest, IpcResponse},
         telemetry::JsonlLedger,
     };
@@ -1235,7 +1235,7 @@ async fn external_turn_settles_ready_or_listening_and_records_monitor_local_geom
 
 mod pointer_hints {
     use super::*;
-    use deskdive::{
+    use lucius::{
         host::{
             ClientId, CompanionSignal, ExternalHost, ExternalReply, ExternalRequest, PointerHint,
         },
@@ -1572,7 +1572,7 @@ mod pointer_hints {
 
 mod bounded_hold {
     use super::*;
-    use deskdive::{
+    use lucius::{
         host::{
             ActRequest, Assessment, ClientId, ExternalAction, ExternalHost, ExternalReply,
             ExternalRequest, RequestId, RequestState, SubmissionOutcome,
@@ -1811,7 +1811,7 @@ mod bounded_hold {
     ) -> (
         StepRef,
         DispatchDisposition,
-        deskdive::session_events::HeldInputCounts,
+        lucius::session_events::HeldInputCounts,
     ) {
         let settled = reader
             .read_after(0)
@@ -1950,9 +1950,9 @@ mod bounded_hold {
 
     #[tokio::test(start_paused = true)]
     async fn takeover_during_down_keeps_release_pending_until_the_late_edge_is_released() {
-        use deskdive::logging::{self, LogFormat, LogOverrides, LoggingSettings, ProcessRole};
+        use lucius::logging::{self, LogFormat, LogOverrides, LoggingSettings, ProcessRole};
         const TEST: &str = "bounded_hold::takeover_during_down_keeps_release_pending_until_the_late_edge_is_released";
-        const SINK: &str = "DESKDIVE_TEST_HOLD_LOG";
+        const SINK: &str = "LUCIUS_TEST_HOLD_LOG";
         let Some(path) = std::env::var_os(SINK) else {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("hold.jsonl");

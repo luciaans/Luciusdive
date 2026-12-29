@@ -238,9 +238,9 @@ mod tests {
             (AppConfig::default(), ConfigOriginTrust::AccountDefault)
         );
 
-        let dir = home.path().join(".config/deskdive");
+        let dir = home.path().join(".config/lucius");
         fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("deskdive.toml");
+        let path = dir.join("lucius.toml");
         fs::write(&path, "[control]\ntask_kind = 'plan'").unwrap();
         let (app, trust) = load().unwrap();
         assert_eq!(trust, ConfigOriginTrust::AccountDefault);
@@ -261,9 +261,9 @@ mod tests {
             load_default(Some(home.path()), home.path())
                 .map(|(loaded, origin)| (loaded.app, origin))
         };
-        let dir = home.path().join(".config/deskdive");
+        let dir = home.path().join(".config/lucius");
         fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("deskdive.toml");
+        let path = dir.join("lucius.toml");
         let target = home.path().join("other.toml");
         symlink(&target, &path).unwrap();
         assert!(load().is_err());

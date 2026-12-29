@@ -1090,7 +1090,7 @@ impl Owner {
                     self.input_state(HeldInputs::default());
                     let step = &cleanup.as_ref().unwrap().step;
                     if !self.protected_input && step.origin.session_id == self.status.session_id {
-                        tracing::debug!(target: "deskdive::control",
+                        tracing::debug!(target: "lucius::control",
                             session_tag = self.session_tag.as_str(), epoch = step.origin.epoch.0,
                             proposal = step.proposal_id, step = step.step_index,
                             pause = self.pause.map(|id| id.0), release_state = "known",
@@ -2082,7 +2082,7 @@ impl Owner {
                 }
             }
             Completion::FrameDemanded(_, Err(error)) => {
-                tracing::debug!(target: "deskdive::control", %error, "demanded frame capture failed");
+                tracing::debug!(target: "lucius::control", %error, "demanded frame capture failed");
             }
             Completion::Annotated(reply, result, receipt) => {
                 let result = result.map(|annotations| {
@@ -2328,7 +2328,7 @@ impl Owner {
                 && !gate::protected_entry(update)
                 && update.node_ids().next().is_none()
             {
-                tracing::debug!(target: "deskdive::control", stage = "owner_reject", kind = "stale_observation",
+                tracing::debug!(target: "lucius::control", stage = "owner_reject", kind = "stale_observation",
                     from_brain, supplied_id = envelope.observation_id.is_some(), eligible_id = expected.is_some(),
                     captured = self.last.is_some(), generation = status.generation_id, "observation_rejected");
             }

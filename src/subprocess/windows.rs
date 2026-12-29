@@ -321,7 +321,7 @@ fn command_line_quotes_program_and_only_needed_arguments() {
 fn empty_pipe_requires_writer_closure_after_exit() {
     use std::io::{Read, Write};
 
-    const EXIT_CHILD: &str = "DESKDIVE_SUBPROCESS_EXIT7";
+    const EXIT_CHILD: &str = "LUCIUS_SUBPROCESS_EXIT7";
     if let Some(expected) = std::env::var_os(EXIT_CHILD) {
         let actual = std::env::current_dir().unwrap().canonicalize().unwrap();
         std::process::exit(if actual == Path::new(&expected) { 7 } else { 8 });

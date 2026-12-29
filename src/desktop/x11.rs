@@ -28,8 +28,8 @@ use crate::{
 };
 
 pub(crate) use events::PILL_ATOM;
-pub(crate) const CANVAS_ATOM: &[u8] = b"_DESKDIVE_CANVAS";
-pub(crate) const PANEL_ATOM: &[u8] = b"_DESKDIVE_PANEL";
+pub(crate) const CANVAS_ATOM: &[u8] = b"_LUCIUS_CANVAS";
+pub(crate) const PANEL_ATOM: &[u8] = b"_LUCIUS_PANEL";
 pub use events::XInputSources;
 
 type XResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -318,7 +318,7 @@ impl X11Desktop {
             Ok(worker) => Some(Arc::new(worker)),
             Err(error) => {
                 tracing::warn!(
-                    target: "deskdive::desktop::x11",
+                    target: "lucius::desktop::x11",
                     %error,
                     "X11 XTEST input worker unavailable"
                 );
@@ -1094,7 +1094,7 @@ mod tests {
         assert!(key.huds().windows.is_empty());
     }
 
-    const CHILD: &str = "DESKDIVE_XVFB_COMPOSITE_CHILD";
+    const CHILD: &str = "LUCIUS_XVFB_COMPOSITE_CHILD";
 
     // Never claim a compositor selection or redirect windows on the user's display.
     fn run_xvfb(test: &str, mode: &str, options: &str) -> XResult<()> {
@@ -2378,7 +2378,7 @@ mod tests {
             Some(b"Ubuntu   24.04\t[Running]"),
             Some(b"VirtualBox Machine\0VirtualBox Machine\0"),
         )?;
-        let pill = make_client(Some(b"DeskDive Pill"), None, Some(b"deskdive\0DeskDive\0"))?;
+        let pill = make_client(Some(b"Lucius Pill"), None, Some(b"lucius\0Lucius\0"))?;
         c.change_property32(PropMode::REPLACE, pill, pill_atom, AtomEnum::CARDINAL, &[1])?
             .check()?;
         let malformed_net_name = make_client(

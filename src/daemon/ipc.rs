@@ -399,7 +399,7 @@ pub fn default_ipc_endpoint() -> PathBuf {
     #[cfg(windows)]
     {
         let user = transport::user_sid().unwrap_or_default();
-        PathBuf::from(format!(r"\\.\pipe\deskdive-ipc-{user}"))
+        PathBuf::from(format!(r"\\.\pipe\lucius-ipc-{user}"))
     }
 }
 
@@ -923,7 +923,7 @@ mod tests {
         #[cfg(unix)]
         let endpoint = dir.path().join("prompt.sock");
         #[cfg(windows)]
-        let endpoint = PathBuf::from(format!(r"\\.\pipe\deskdive-{}", instance.nonce));
+        let endpoint = PathBuf::from(format!(r"\\.\pipe\lucius-{}", instance.nonce));
         let listener = Listener::bind(endpoint.clone(), &instance).unwrap();
         (dir, listener, LocalIpcClient::new(endpoint), instance)
     }

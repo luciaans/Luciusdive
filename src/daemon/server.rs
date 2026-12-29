@@ -255,7 +255,7 @@ fn project_ipc_v2(reply: &mut IpcResponse) {
 }
 
 impl DaemonServer {
-    /// Supply the absolute path of DeskDive's settings file, never a workspace path.
+    /// Supply the absolute path of Lucius's settings file, never a workspace path.
     pub fn new(
         control: ControlHandle,
         overlay: Arc<dyn Overlay>,
@@ -655,7 +655,7 @@ impl DaemonServer {
                 Default::default()
             });
             self.publish_panel(Some(QuickPanel {
-                active_route: s.active_route,
+                active_route: s.shell.and_then(|shell| shell.selected).or(s.active_route),
                 session_state: Some(s.session.state),
                 handoff: s.session.supervision.as_ref().and_then(|s| s.handoff),
                 handoff_stop_failed: false,
@@ -1430,7 +1430,7 @@ mod tests {
     fn open_console_forwards_only_an_explicit_config() {
         use std::ffi::OsString;
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("deskdive.toml");
+        let path = dir.path().join("lucius.toml");
         std::fs::write(&path, "version=1\n").unwrap();
         assert_eq!(console_args(&path, false), ["ui"]);
         std::fs::remove_file(&path).unwrap();
@@ -1599,7 +1599,7 @@ mod tests {
         #[cfg(unix)]
         let endpoint = dir.path().join("run/test.sock");
         #[cfg(windows)]
-        let endpoint = PathBuf::from(format!(r"\\.\pipe\deskdive-{}", Uuid::new_v4()));
+        let endpoint = PathBuf::from(format!(r"\\.\pipe\lucius-{}", Uuid::new_v4()));
         let task = spawn_ipc_server(&endpoint, server.clone()).unwrap();
         let ipc = Arc::new(LocalIpcClient::new(endpoint));
         let host = IpcHost::new(ipc.clone());

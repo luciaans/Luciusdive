@@ -606,6 +606,7 @@ pub enum ResolvedStep {
     LaunchApp(String),
     OpenUrl(String),
     FocusWindow(String),
+    CloseApp(String),
 }
 
 impl std::fmt::Debug for ResolvedStep {
@@ -622,6 +623,7 @@ impl std::fmt::Debug for ResolvedStep {
             Self::LaunchApp { .. } => "ResolvedStep::LaunchApp",
             Self::OpenUrl { .. } => "ResolvedStep::OpenUrl",
             Self::FocusWindow { .. } => "ResolvedStep::FocusWindow",
+            Self::CloseApp { .. } => "ResolvedStep::CloseApp",
         })
     }
 }

@@ -1,5 +1,5 @@
 use crossterm::event::KeyCode::{self, Backspace, Char, Down, End, Enter, Esc, Home, Up};
-use deskdive::{
+use lucius::{
     config::{AppConfig, EnvFileStore, PROVIDER_KINDS, QwenRegion, RoleRoute, SecretValue},
     control::{ActionPacing, ControlStatus, PauseCause, SessionState, TaskKind},
     daemon::{
@@ -36,7 +36,7 @@ fn screen(term: &Terminal<TestBackend>) -> String {
 async fn probe_draws_then_clears() {
     let desktop = FakeDesktop::new();
     let overlay = FakeOverlay::new();
-    let check = deskdive::cli::dispatch_self_check(&desktop, &overlay);
+    let check = lucius::cli::dispatch_self_check(&desktop, &overlay);
     let inspect = async {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         let s = overlay.scene().unwrap();
@@ -58,7 +58,7 @@ async fn probe_draws_then_clears() {
 async fn native_display_check() {
     if std::env::var_os("DISPLAY").is_some() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
         let result =
-            deskdive::diagnostics::run_local_self_check(&AppConfig::default(), Default::default())
+            lucius::diagnostics::run_local_self_check(&AppConfig::default(), Default::default())
                 .await
                 .unwrap();
         assert!(result.captured && result.hud_visible);
@@ -347,27 +347,21 @@ fn terminal_matrix() {
 #[test]
 fn hud_monitor_config_and_cli_override_are_independent_of_capture() {
     use clap::Parser;
-    use deskdive::{cli::Cli, control::ControlConfig};
+    use lucius::{cli::Cli, control::ControlConfig};
 
     let (_dir, path, _) =
         fixture("[control]\nmonitor_id='capture'\n[ui]\nhud_monitor='operator'\n");
     let app = AppConfig::from_file(&path).unwrap();
     assert_eq!(app.control.monitor_id.as_deref(), Some("capture"));
     assert_eq!(app.ui.hud_monitor.as_deref(), Some("operator"));
-    let cli = Cli::try_parse_from(["deskdive", "--hud", "auto", "mcp"]).unwrap();
+    let cli = Cli::try_parse_from(["lucius", "--hud", "auto", "mcp"]).unwrap();
     assert_eq!(cli.hud.as_deref(), Some("auto"));
     assert_eq!(
         cli.hud_options(&app).monitor_id.as_deref(),
         Some("operator")
     );
-    let override_cli = Cli::try_parse_from([
-        "deskdive",
-        "mcp",
-        "--hud-monitor",
-        "secondary",
-        "--hud=auto",
-    ])
-    .unwrap();
+    let override_cli =
+        Cli::try_parse_from(["lucius", "mcp", "--hud-monitor", "secondary", "--hud=auto"]).unwrap();
     assert_eq!(
         override_cli.hud_options(&app).monitor_id.as_deref(),
         Some("secondary")
@@ -389,15 +383,15 @@ fn hud_monitor_config_and_cli_override_are_independent_of_capture() {
         Some("secondary")
     );
     assert!(ControlConfig::from(&fallback).capture.monitor_id.is_none());
-    assert!(Cli::try_parse_from(["deskdive", "--hud-monitor=", "mcp"]).is_err());
-    assert!(Cli::try_parse_from(["deskdive", "--hud", "always", "mcp"]).is_err());
+    assert!(Cli::try_parse_from(["lucius", "--hud-monitor=", "mcp"]).is_err());
+    assert!(Cli::try_parse_from(["lucius", "--hud", "always", "mcp"]).is_err());
     assert!(AppConfig::from_toml_str("version=1\n[ui]\nhud_monitor=' '").is_err());
 }
 
 #[test]
 fn live_supervision_discloses_hud_availability_and_acknowledged_frame_sharing_in_all_locales() {
     use MsgKey::*;
-    use deskdive::{
+    use lucius::{
         control::{
             AppScope, HandoffStatus, HoldState, PolicyReason, PolicyRestriction, SupervisionStatus,
             SurfaceKind,
@@ -519,7 +513,7 @@ fn local_prompt() -> (Console, PromptPeer, IpcRequest) {
     connected(&mut app, nonce, 1, Locale::En);
     let mut status = app.status.clone().unwrap();
     status.shell_v1 = true;
-    status.shell = Some(deskdive::daemon::ShellStatus {
+    status.shell = Some(lucius::daemon::ShellStatus {
         selected: None,
         phase: "idle".into(),
         attachment: "none".into(),
@@ -571,7 +565,7 @@ async fn long_live_prompt_starts_once_and_recovers_lost_replies_by_id() {
         calls.push_back((
             read,
             Ok(IpcResponse::PromptReport {
-                outcome: deskdive::control::CommandOutcome::Completed,
+                outcome: lucius::control::CommandOutcome::Completed,
                 text: Some("final\u{202e} result".into()),
                 failure: None,
             }),
@@ -611,7 +605,7 @@ async fn local_prompt_refusal_and_peer_replacement_never_trigger_a_read_or_retry
 
 #[tokio::test]
 async fn relay_refusals_end_local_polling_without_reading_or_restarting() {
-    use deskdive::daemon::ShellRouteError::*;
+    use lucius::daemon::ShellRouteError::*;
     for error in [
         Unsupported,
         Unconfigured,
@@ -652,7 +646,7 @@ async fn report_only_peer_gets_one_legacy_request_without_polling_on_timeout() {
 
 #[test]
 fn live_selection_waits_for_authority_and_submits_only_one_correlated_shell_prompt() {
-    use deskdive::daemon::{ShellRequest, ShellStatus};
+    use lucius::daemon::{ShellRequest, ShellStatus};
     let (_root, _path, mut app) =
         fixture("[shell]\nselected='work'\n[shells.work]\nkind='codex'\ndesktop='required'\n");
     connected(&mut app, uuid::Uuid::new_v4(), 1, Locale::En);
@@ -708,7 +702,7 @@ fn live_selection_waits_for_authority_and_submits_only_one_correlated_shell_prom
             request_id: uuid::Uuid::new_v4(),
         }),
         Ok(IpcResponse::Shell {
-            outcome: Some(deskdive::control::CommandOutcome::Completed),
+            outcome: Some(lucius::control::CommandOutcome::Completed),
             text: Some("unrelated private reply".into()),
             error: None,
         }),
@@ -730,7 +724,7 @@ fn live_selection_waits_for_authority_and_submits_only_one_correlated_shell_prom
 #[cfg(unix)]
 #[tokio::test]
 async fn live_status_reads_the_additive_handoff_field_on_the_wire() {
-    use deskdive::daemon::{CurrentStatus, LocalIpcClient, ipc::IpcWireRequest};
+    use lucius::daemon::{CurrentStatus, LocalIpcClient, ipc::IpcWireRequest};
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::UnixListener,
@@ -777,7 +771,7 @@ fn handoff_failure_is_authoritative_and_independent_of_recording_errors() {
         (None, Some(RecordingErrorCode::IoError)),
     ] {
         status.recording.error_code = recording_error;
-        app.receive_current(deskdive::daemon::CurrentStatus {
+        app.receive_current(lucius::daemon::CurrentStatus {
             status: status.clone(),
             handoff_stop_failed: failed,
             capabilities: None,
@@ -791,7 +785,7 @@ fn handoff_failure_is_authoritative_and_independent_of_recording_errors() {
 
 #[test]
 fn attached_handoff_discloses_scope_and_keeps_resume_local() {
-    use deskdive::control::{AppScope, HandoffStatus, HoldState, SupervisionStatus, SurfaceKind};
+    use lucius::control::{AppScope, HandoffStatus, HoldState, SupervisionStatus, SurfaceKind};
     let (_root, path, mut app) = fixture("");
     connected(&mut app, uuid::Uuid::new_v4(), 1, Locale::ZhCn);
     let mut status = app.status.clone().unwrap();
@@ -802,7 +796,7 @@ fn attached_handoff_discloses_scope_and_keeps_resume_local() {
         hold: HoldState::Free,
         hud_visible: true,
         confirmation_available: false,
-        frame_tap: deskdive::overlay::FrameTapState::Disabled,
+        frame_tap: lucius::overlay::FrameTapState::Disabled,
         companion: Default::default(),
         companion_connected: false,
         speech_gate: None,
@@ -836,7 +830,7 @@ fn attached_handoff_discloses_scope_and_keeps_resume_local() {
 #[test]
 fn german_models_keeps_the_api_key_status_inline_in_wide_panes() {
     let (_dir, _path, mut app) = fixture(
-        "[providers.shared]\nkind='openai-compat'\nendpoint='http://127.0.0.1:18999/v1'\napi_key_env='DESKDIVE_TUI_SUITE_MISSING'\n",
+        "[providers.shared]\nkind='openai-compat'\nendpoint='http://127.0.0.1:18999/v1'\napi_key_env='LUCIUS_TUI_SUITE_MISSING'\n",
     );
     app.settings.locale = Locale::De;
     app.tab = Tab::Models;
@@ -950,7 +944,7 @@ fn a_stopped_session_offers_resume_instead_of_pause() {
 #[test]
 fn still_notices_are_passive_localized_and_end_with_the_snapshot() {
     use MsgKey::*;
-    use deskdive::control::StillExportNotice as Notice;
+    use lucius::control::StillExportNotice as Notice;
     let (_dir, _path, mut app) = fixture("[screenshots]\ndir='private-stills'\n");
     connected(&mut app, uuid::Uuid::new_v4(), 1, Locale::De);
     let mut data = app.status.clone().unwrap();
@@ -1000,7 +994,7 @@ fn still_notices_are_passive_localized_and_end_with_the_snapshot() {
 
 #[test]
 fn watcher_is_passive_and_localized_in_live() {
-    use deskdive::daemon::WatchState;
+    use lucius::daemon::WatchState;
     let (_dir, _path, mut app) = fixture("");
     connected(&mut app, uuid::Uuid::new_v4(), 1, Locale::Ru);
     let ru = I18nCatalog::new(Locale::Ru);

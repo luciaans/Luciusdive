@@ -46,7 +46,7 @@ fn read_document(path: &Path, allow_profiles: bool) -> io::Result<(DocumentMut, 
     if !allow_profiles && !super::is_v1(&source.parse().map_err(|_| io::ErrorKind::InvalidData)?) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Run `deskdive config migrate --preview` before editing legacy configuration",
+            "Run `lucius config migrate --preview` before editing legacy configuration",
         ));
     }
     super::migrate::parse(&source, false)
@@ -561,12 +561,9 @@ macos_stream_idle_secs = 3
             },
         )
         .unwrap_err();
-        assert!(
-            err.to_string()
-                .contains("deskdive config migrate --preview")
-        );
+        assert!(err.to_string().contains("lucius config migrate --preview"));
 
-        let path = dir.path().join("deskdive.toml");
+        let path = dir.path().join("lucius.toml");
         fs::write(
             &path,
             "# keep top comment\nversion = 1\n[routing]\nbrain = \"disabled\"\n[control]\npacing = \"fast\" # keep control\n",

@@ -1,12 +1,12 @@
-# Configuration Guide (`deskdive.toml` v2)
+# Configuration Guide (`lucius.toml` v2)
 
-DeskDive stores configuration in `~/.config/deskdive/deskdive.toml` (or pass `--config <FILE>` on any command). Secrets never belong in `deskdive.toml`.
+Lucius stores configuration in `~/.config/lucius/lucius.toml` (or pass `--config <FILE>` on any command). Secrets never belong in `lucius.toml`.
 
-Start with the [annotated template](../deskdive.example.toml) or jump to [task kinds and boundaries](#task-kinds-and-boundaries), the [runtime matrix](#runtime-matrix), [recipes A to G](#operational-recipes) or [DSH setup](./cli-and-tui.md#dsh-official-manual-recipes). The [safety guide](../SECURITY.md#what-can-go-wrong-and-how-to-stop) covers the risks and stop controls for each choice.
+Start with the [annotated template](../lucius.example.toml) or jump to [task kinds and boundaries](#task-kinds-and-boundaries), the [runtime matrix](#runtime-matrix), [recipes A to G](#operational-recipes) or [DSH setup](./cli-and-tui.md#dsh-official-manual-recipes). The [safety guide](../SECURITY.md#what-can-go-wrong-and-how-to-stop) covers the risks and stop controls for each choice.
 
 ## Options reference
 
-The **Owner** is the process that controls the desktop. A client attached to a daemon uses that daemon's settings. DeskDive `v0.6.0` uses TOML schema `version = 2` with autonomous task kinds and explicit boundaries.
+The **Owner** is the process that controls the desktop. A client attached to a daemon uses that daemon's settings. Lucius `v0.6.0` uses TOML schema `version = 2` with autonomous task kinds and explicit boundaries.
 
 Dotted keys name the TOML table and field. For example, `control.task_kind` means `task_kind` under `[control]`. File edits take effect when you restart the Owner. Reconnecting a client or reloading memory does not reread these settings.
 
@@ -22,7 +22,7 @@ Dotted keys name the TOML table and field. For example, `control.task_kind` mean
 | `routing.prompt_target` | `"local_brain"` | `local_brain`, `agent_shell` | Live picker | Session or restart | Choose a prompt destination independently of the five roles. |
 | `shell.selected` | Unset | Configured profile ID | Live picker | Session or restart | Select an installed agent. Required for `agent_shell`. |
 | `shell.timeout_secs` | `900` | Integer `1` to `86400` | TOML | Restart | Bound the whole agent turn. |
-| `shells.<id>.route` | `"native"` | `native`, `relay` | TOML | Restart | Use the agent's own model settings or a DeskDive HTTP route. |
+| `shells.<id>.route` | `"native"` | `native`, `relay` | TOML | Restart | Use the agent's own model settings or a Lucius HTTP route. |
 | `shells.<id>.relay_brain` | `routing.brain` | Provider ID or role route | TOML | Restart | Override the model for `relay` only. |
 | `ui.voice_transcript` | `false` | Boolean | TOML | Restart | Show one private speech line on the HUD. |
 | `ui.native_ocr` | `false` | Boolean | TOML | Restart | Allow macOS Vision to supplement eligible image replies. |
@@ -32,9 +32,9 @@ Dotted keys name the TOML table and field. For example, `control.task_kind` mean
 | `control.max_task_secs` | Unset | Positive integer in seconds (`>= 1`) | TOML | Restart | Optional per-task wall-clock duration limit. Omit for unlimited autonomous tasks. |
 | `control.monitor_id` | Default desktop area | Display ID string | TOML | Restart | Sets the default display for capture. Clients can override the display per observation request. If the selected display disappears, capture fails until it returns or you change the setting. |
 | `control.conversational_pointing` | `false` | `true`, `false` | Hold physical F8 when enabled | Restart | Point out a location during conversation without issuing a click. |
-| `boundaries.private_apps` | `[]` | Array of exact app IDs | TOML / `deskdive config private-app` | Restart | Hide matching apps from capture and block actuation. |
-| `boundaries.blocked_apps` | `[]` | Array of exact app IDs | TOML / `deskdive config block-app` | Restart | Block actuation against matching app targets. |
-| `boundaries.blocked_regions` | `[]` | Array of `{display, x, y, width, height}` | TOML / `deskdive config block-region` | Restart | Display-local pixel rectangles off-limits to moves, clicks, drag segments, scrolls, holds, and continuous motor points. |
+| `boundaries.private_apps` | `[]` | Array of exact app IDs | TOML / `lucius config private-app` | Restart | Hide matching apps from capture and block actuation. |
+| `boundaries.blocked_apps` | `[]` | Array of exact app IDs | TOML / `lucius config block-app` | Restart | Block actuation against matching app targets. |
+| `boundaries.blocked_regions` | `[]` | Array of `{display, x, y, width, height}` | TOML / `lucius config block-region` | Restart | Display-local pixel rectangles off-limits to moves, clicks, drag segments, scrolls, holds, and continuous motor points. |
 | `boundaries.only_apps` | `[]` | Array of exact app IDs | TOML | Restart | When nonempty, restricts actuation to these exact app IDs. |
 | `boundaries.open_url_hosts` | `[]` | Array of hostnames | TOML | Restart | When nonempty, limits explicit `open_url` requests to these hosts. |
 | `boundaries.blocked_actions` | `[]` | Array of public action classes | TOML | Restart | Refuse listed effect classes before dispatch. |
@@ -45,11 +45,11 @@ Dotted keys name the TOML table and field. For example, `control.task_kind` mean
 | `privacy.allow_primary_taskbar` | `false` | `true`, `false` | TOML | Restart | Include primary taskbar/panel when an observation allowlist is active. |
 | `background.apps` | `[]` | Array of exact app IDs | TOML | Restart | Optional apps eligible for supported background button actions. |
 | `frame_tap.enabled` | `false` | `true`, `false` | TOML | Restart | Share clean frames with a local authenticated subscriber while active. |
-| `session_events.enabled` | `false` | `true`, `false` | TOML | Restart | Keep the local [Schema 1 event stream](./session-events.md) for `deskdive events`. |
+| `session_events.enabled` | `false` | `true`, `false` | TOML | Restart | Keep the local [Schema 1 event stream](./session-events.md) for `lucius events`. |
 
 A standalone `hold` in Run accepts 1 to 10,000 ms, subject to the backend limit. Only the Owner renews the lease. Stop and Release remain available across boundaries.
 
-The TUI shows a read-only summary of effective task kind, boundaries, observation policy, config path, and a restart hint. Edit boundary lists in the Owner's file with your own editor or via `deskdive config block-app|unblock-app|private-app|block-region|unblock-region`. There is no embedded TOML editor.
+The TUI shows a read-only summary of effective task kind, boundaries, observation policy, config path, and a restart hint. Edit boundary lists in the Owner's file with your own editor or via `lucius config block-app|unblock-app|private-app|block-region|unblock-region`. There is no embedded TOML editor.
 
 ### Boundary rules in TOML v2
 
@@ -67,7 +67,7 @@ Other internal classes are rejected. App lists match exact identifiers: `.deskto
 
 <a id="action-matrix"></a>
 
-DeskDive `v0.6.0` decouples autonomous `Task` execution from individual `Utterance` turns (`turnComplete` / `response.done` never end a task; only the `finish` tool, task-kind completion rules, user stop, or internal task budget ends it) and replaces legacy review prompts with three task kinds plus explicit boundaries:
+Lucius `v0.6.0` decouples autonomous `Task` execution from individual `Utterance` turns (`turnComplete` / `response.done` never end a task; only the `finish` tool, task-kind completion rules, user stop, or internal task budget ends it) and replaces legacy review prompts with three task kinds plus explicit boundaries:
 
 | Condition | `run` (default) | `plan` | `guide` |
 | --- | --- | --- | --- |
@@ -78,16 +78,16 @@ DeskDive `v0.6.0` decouples autonomous `Task` execution from individual `Utteran
 | Confirmed protected/secure text entry | Blocked + manual handoff | No dispatch | No dispatch |
 | Ordinary unknown-editability text fields | Allowed (focus still checked) | No dispatch | No dispatch |
 | Physical takeover (`InputUse::Actuating`) | Immediate stop + release | N/A | N/A |
-| `deskdive stop`, `SIGUSR1`, HUD `Stop`, Esc x2 | Immediate stop + release | Stops planning | Stops guidance |
+| `lucius stop`, `SIGUSR1`, HUD `Stop`, Esc x2 | Immediate stop + release | Stops planning | Stops guidance |
 
 ### Runtime matrix
 
 | Launch shape | Display / HUD | Emergency stop & resume |
 | --- | --- | --- |
-| `deskdive run` | Visible HUD pill | Physical takeover during actuation, Esc x2, HUD `Stop`, `deskdive stop`, Unix `SIGUSR1`. |
-| `deskdive run --headless` | HUD hidden | Esc x2 (when monitored), `deskdive stop`, Unix `SIGUSR1`. |
-| `deskdive daemon start` | Shared resident Owner | Clients attach via local IPC v2; daemon keeps its own `task_kind` and `[boundaries]`. |
-| `deskdive mcp` (standalone) | Optional display / HUD | Acquires `runtime.lock` for `run` tasks; `plan` and `guide` skip `runtime.lock`. |
+| `lucius run` | Visible HUD pill | Physical takeover during actuation, Esc x2, HUD `Stop`, `lucius stop`, Unix `SIGUSR1`. |
+| `lucius run --headless` | HUD hidden | Esc x2 (when monitored), `lucius stop`, Unix `SIGUSR1`. |
+| `lucius daemon start` | Shared resident Owner | Clients attach via local IPC v2; daemon keeps its own `task_kind` and `[boundaries]`. |
+| `lucius mcp` (standalone) | Optional display / HUD | Acquires `runtime.lock` for `run` tasks; `plan` and `guide` skip `runtime.lock`. |
 | Protected handoff | Capture/sharing paused | Wait for `handoff_ready: true` before typing secrets; resume locally once focus leaves the secret field. |
 
 ### Precedence
@@ -102,7 +102,7 @@ For every candidate step, the Owner evaluates in order:
 
 ## Operational recipes
 
-Choose one starting point. Merge snippets into the corresponding tables in your config, keeping each header and key only once. Restart the Owner after editing. If a daemon is already running, check `deskdive daemon status --json` before starting another client.
+Choose one starting point. Merge snippets into the corresponding tables in your config, keeping each header and key only once. Restart the Owner after editing. If a daemon is already running, check `lucius daemon status --json` before starting another client.
 
 <a id="a-attended-daily-dev"></a>
 
@@ -121,7 +121,7 @@ blocked_actions = []
 ```
 
 ```sh
-deskdive run --text-only
+lucius run --text-only
 ```
 
 ### B. Trusted local sandbox
@@ -143,10 +143,10 @@ blocked_actions = ["launch_app", "open_url", "still_export"]
 With no resident daemon, run standalone stdio MCP in the sandbox:
 
 ```sh
-deskdive mcp
+lucius mcp
 ```
 
-An IDE inside `only_apps` can still expose its integrated terminal, and an agent's own shell tools run outside DeskDive. Restrict the sandbox itself.
+An IDE inside `only_apps` can still expose its integrated terminal, and an agent's own shell tools run outside Lucius. Restrict the sandbox itself.
 
 ### C. Shell and password manager
 
@@ -183,7 +183,7 @@ enabled = false
 enabled = false
 ```
 
-1. On a confirmed protected text field, DeskDive refuses automated entry, pauses, revokes control, releases held input, and clears pending sensitive data. Check any partial result before continuing.
+1. On a confirmed protected text field, Lucius refuses automated entry, pauses, revokes control, releases held input, and clears pending sensitive data. Check any partial result before continuing.
 2. **Do not type while `handoff_ready` is `false`.** Wait for `handoff_ready: true`. Capture, queued frame delivery, Frame Tap, Watch, and recording must be quiet. If they cannot stop, keep the session paused, stop recording, and shut down the Owner before typing.
 3. Type directly into the app, finish sign-in, and move focus away from secrets. Check the screen before resuming via the HUD or `/resume` in the Owner's console. Sharing and recording stay off. Handoff takes no automatic screenshot and never replays an interrupted entry.
 
@@ -192,19 +192,19 @@ enabled = false
 Keep a working `DISPLAY` or an explicit [Wayland session](./wayland.md#session-selection). A read-only `/tmp/.X11-unix` can still contain a usable socket. If the display is missing or unreachable and `/tmp/.X11-unix/X0` is a local socket, test it for one command.
 
 ```sh
-DISPLAY=:0 deskdive doctor --session x11
+DISPLAY=:0 lucius doctor --session x11
 ```
 
 If access is refused, check that you are in the right desktop session and have its X11 authorization. With no usable display, run a text conversation without forcing a display backend.
 
 ```sh
-deskdive run --headless --text-only
+lucius run --headless --text-only
 ```
 
 On a connected display, `--headless` only hides the HUD and `--text-only` only disables standalone audio. For a separate virtual display test, use the following only on writable Linux with `xvfb-run`, Xvfb and `xauth` installed. The wrapper manages local authorization and cleanup. It does not supply a physical operator or access to the Windows desktop.
 
 ```sh
-xvfb-run -a deskdive doctor
+xvfb-run -a lucius doctor
 ```
 
 ### F. Windows AppContainer and UAC
@@ -212,7 +212,7 @@ xvfb-run -a deskdive doctor
 Check a running daemon from PowerShell in your regular desktop account.
 
 ```powershell
-deskdive daemon status --json
+lucius daemon status --json
 $LASTEXITCODE
 ```
 
@@ -221,7 +221,7 @@ $LASTEXITCODE
 
 ### G. Air-gapped local LAN
 
-Use a separate `deskdive.toml` with only local routes. This example assumes a vision-capable Ollama model installed under the tag `local-vision`. Substitute your installed tag and, if needed, the address of a trusted isolated LAN server. Start the Owner with this file. If you attach to a running daemon, its existing routes and budget still apply.
+Use a separate `lucius.toml` with only local routes. This example assumes a vision-capable Ollama model installed under the tag `local-vision`. Substitute your installed tag and, if needed, the address of a trusted isolated LAN server. Start the Owner with this file. If you attach to a running daemon, its existing routes and budget still apply.
 
 ```toml
 version = 2
@@ -243,10 +243,10 @@ max_session_micro_usd = 0
 ```
 
 ```sh
-deskdive run --config ./deskdive.toml --text-only
+lucius run --config ./lucius.toml --text-only
 ```
 
-Any spend limit blocks unpriced calls and stops new billable requests once known spend reaches the limit. At zero, only `FreeLocal` routes remain eligible. A local `seppia` provider qualifies for `FreeLocal`. A generic `openai-compat` endpoint on localhost has no such guarantee. Relay calls share the session limit. DeskDive cannot cap an external client’s own model calls.
+Any spend limit blocks unpriced calls and stops new billable requests once known spend reaches the limit. At zero, only `FreeLocal` routes remain eligible. A local `seppia` provider qualifies for `FreeLocal`. A generic `openai-compat` endpoint on localhost has no such guarantee. Relay calls share the session limit. Lucius cannot cap an external client’s own model calls.
 
 `Local` is a hostname and address heuristic that includes private LAN addresses and `.local` names. It provides no firewall attestation. LAN servers receive screen data. Verify network isolation, proxy settings and the server's own outbound access independently.
 
@@ -283,7 +283,7 @@ Set `route = "relay"` to use the selected Brain for one agent invocation. Option
 
 Profile and app IDs use 1 to 48 ASCII letters, digits, underscores or hyphens. Built-in agents use fixed launch settings. A custom profile uses `kind = "custom"`, an absolute `executable` and an `argv` array. For Agent Client Protocol use `transport = "acp"`. For one-shot text use `transport = "text"` and `desktop = "off"`. Prefer stdin. `input = "argument"` requires one whole `"{prompt}"` element and can expose the prompt in process listings. Keep credentials, environment overrides and shell commands out of profiles.
 
-`desktop = "required"` needs a fresh attachment to the current Owner. `"off"` omits DeskDive desktop access. The agent retains its own local permissions. Replace nonempty legacy `[uplinks]` definitions manually before loading. An empty table is accepted and omitted on save.
+`desktop = "required"` needs a fresh attachment to the current Owner. `"off"` omits Lucius desktop access. The agent retains its own local permissions. Replace nonempty legacy `[uplinks]` definitions manually before loading. An empty table is accepted and omitted on save.
 
 Built-in foreground `agent_shell` presets (14 named presets plus `custom`):
 
@@ -311,7 +311,7 @@ Only CLI, TUI, local text and positively addressed final speech can trigger alia
 
 ## Why five roles (and why you only need one model)
 
-DeskDive separates desktop automation into five independent roles under `[routing]`:
+Lucius separates desktop automation into five independent roles under `[routing]`:
 
 | Role | What it does | Built-in default (no model needed) |
 | --- | --- | --- |
@@ -361,18 +361,18 @@ Generic and local provider kinds do **not** silently inject hardcoded legacy mod
 - `cerebras`
 - `sglang-omni`, `openai-grounding`
 
-If `model` is omitted on these kinds, DeskDive returns a configuration error. Official single-protocol endpoints keep aligned defaults: `deepseek-chat` -> `deepseek-chat`, `gemini-live` -> `gemini-4-live`, and `qwen-omni-realtime` -> `qwen3.8-omni-flash-realtime`.
+If `model` is omitted on these kinds, Lucius returns a configuration error. Official single-protocol endpoints keep aligned defaults: `deepseek-chat` -> `deepseek-chat`, `gemini-live` -> `gemini-4-live`, and `qwen-omni-realtime` -> `qwen3.8-omni-flash-realtime`.
 
 ## Storing API keys privately
 
-Use environment variables (`DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `DASHSCOPE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) or DeskDive's owner-only credentials store (`~/.config/deskdive/env`, `chmod 600`):
+Use environment variables (`DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `DASHSCOPE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) or Lucius's owner-only credentials store (`~/.config/lucius/env`, `chmod 600`):
 
 ```sh
 # Preferred: reads one secret from stdin (never appears in process argv)
-printf '%s\n' "$DEEPSEEK_API_KEY" | deskdive credential set work
+printf '%s\n' "$DEEPSEEK_API_KEY" | lucius credential set work
 
 # Inspect stored key names (values are never printed)
-deskdive credential list
+lucius credential list
 ```
 
 Local loopback endpoints (`127.0.0.1`, `localhost`) skip API keys unless you explicitly set `api_key_env` or `credential_name`.
@@ -381,8 +381,8 @@ Local loopback endpoints (`127.0.0.1`, `localhost`) skip API keys unless you exp
 
 The [options reference](#options-reference) covers task kinds and boundaries. Other `[control]` fields adjust how the desktop reacts.
 
-- `grounding_space` sets the coordinate units for an `openai-grounding` motor. Choose `"pixel"` for zero-based pixels in the image sent to the model, `"normalized"` for values from 0 to 1, or `"norm1000"` for integers from 0 to 1000. Leave it unset to use the adapter's default. DeskDive maps the returned point from the delivered image to the desktop once.
-- `pacing` defaults to `"standard"` for human-readable motion. `"fast"` minimizes the pre-click pause. `"calm"` adds a 300 ms guard before clicking. After the guard, DeskDive cancels the click if it cannot read the pointer position or the pointer is at least 3 pixels from the target.
+- `grounding_space` sets the coordinate units for an `openai-grounding` motor. Choose `"pixel"` for zero-based pixels in the image sent to the model, `"normalized"` for values from 0 to 1, or `"norm1000"` for integers from 0 to 1000. Leave it unset to use the adapter's default. Lucius maps the returned point from the delivered image to the desktop once.
+- `pacing` defaults to `"standard"` for human-readable motion. `"fast"` minimizes the pre-click pause. `"calm"` adds a 300 ms guard before clicking. After the guard, Lucius cancels the click if it cannot read the pointer position or the pointer is at least 3 pixels from the target.
 - `wayland_monitor` defaults to `false`. It enables read-only evdev monitoring for physical interruption tracking on Linux Wayland.
 - `wayland_input` defaults to `false`. Opt-in gate for Wayland RemoteDesktop portal input experiments; remains hardware-gated without verified Hold release on the target compositor.
 - `wayland_restore_token` defaults to `false`. It permits storing only the ScreenCast selection token privately so repeated Wayland captures can reuse the chosen screen. It grants no input rights.
@@ -391,7 +391,7 @@ The [options reference](#options-reference) covers task kinds and boundaries. Ot
 
 Under `[control]`, optional voice settings govern local speech segmentation and wake-word gating:
 
-- `microphone` selects an input by its exact ID from `deskdive doctor --list-microphones`. Use a nonempty string with no leading or trailing whitespace or control characters. Spaces inside the ID are allowed. Omit the field for the system default. An unavailable or ambiguous ID fails explicitly. Run `deskdive doctor --test-microphone` to check the configured input locally.
+- `microphone` selects an input by its exact ID from `lucius doctor --list-microphones`. Use a nonempty string with no leading or trailing whitespace or control characters. Spaces inside the ID are allowed. Omit the field for the system default. An unavailable or ambiguous ID fails explicitly. Run `lucius doctor --test-microphone` to check the configured input locally.
 - `wake_enabled`: `false` by default. When `true`, spoken commands must start with one of `wake_words` before being forwarded to the Brain, and raw audio passthrough to audio-capable Brains is disabled.
 - `wake_words`: `[]` by default. Required and must be non-empty when `wake_enabled = true`; entries cannot be blank or contain literal credentials.
 - `early_asr_ms`: `250` by default (milliseconds; must be `<= min_silence_ms`). Pause threshold at which a controlled HTTP transcriber (`openai-transcribe`) may send an early preview before the utterance commits.
@@ -404,7 +404,7 @@ Under `[control]`, optional voice settings govern local speech segmentation and 
 - If multiple entries match, the longest wake word wins and the matched prefix plus trailing separators are stripped before execution. Spoken `stop` / `cancel` cues during an active turn still work with or without a wake word.
 
 **Local transcription requirement:**
-- When `wake_enabled = true`, DeskDive refuses to stream raw microphone PCM to remote speech endpoints (`"Wake words require local transcription"`). Pair `wake_enabled = true` with a loopback HTTP transcriber (`127.0.0.1`, `::1`, or `localhost`, such as `whisper.cpp`, `faster-whisper`, or `LocalAI` using `kind = "openai-transcribe"`).
+- When `wake_enabled = true`, Lucius refuses to stream raw microphone PCM to remote speech endpoints (`"Wake words require local transcription"`). Pair `wake_enabled = true` with a loopback HTTP transcriber (`127.0.0.1`, `::1`, or `localhost`, such as `whisper.cpp`, `faster-whisper`, or `LocalAI` using `kind = "openai-transcribe"`).
 - If `[control.speech_eot]` is also configured with `wake_enabled = true`, its `endpoint` must likewise resolve to a loopback host (`127.0.0.1`, `::1`, or `localhost`).
 
 ### HUD and language
@@ -471,8 +471,8 @@ enabled = false
 - `[control] visual_history` selects one memory-only low-detail ring (`"luma"` at `256x160` 15 FPS default, `"i420"` at `256x160` 12 FPS, or `"off"`, `<= 4 MiB` total, `<= 5 s` TTL, immediately revoked and scrubbed on privacy change, pause, reset, or rebinding). `[control] color_change_detection` (default `false`) enables advisory equal-luma tile color change detection.
 - `[control] visible_reply_bytes` defaults to `32768` (`2000` to `262144` UTF-8 bytes) independently of the token budget for recent turns. The Decider sees at most 2,000 characters of complete history entries.
 - `[frame_tap] max_fps` accepts 1 to 30 and defaults to 15. Sharing stops on unverified exclusion, protected entry, pause or stop.
-- When events are enabled, run `deskdive events --jsonl --after <sequence>` to read the [Schema 1 event stream](./session-events.md).
-- `[logging]` accepts per-domain levels such as `"warn,control=debug"`, `format` as `"text"` or `"jsonl"` and an optional `file`. Use `--log`, `--log-format` or `--log-file` for one invocation. A valid `RUST_LOG` overrides the level filter. Read rotated logs with `deskdive daemon logs`.
+- When events are enabled, run `lucius events --jsonl --after <sequence>` to read the [Schema 1 event stream](./session-events.md).
+- `[logging]` accepts per-domain levels such as `"warn,control=debug"`, `format` as `"text"` or `"jsonl"` and an optional `file`. Use `--log`, `--log-format` or `--log-file` for one invocation. A valid `RUST_LOG` overrides the level filter. Read rotated logs with `lucius daemon logs`.
 - `[companion]` controls companion prompts, voice gating and pointer hints. Physical takeover and F8 always supersede companion hints.
 - `[voice_output]` enables optional `/v1/audio/speech` PCM synthesis for committed final replies. It stays silent when the Brain itself emits audio.
 
@@ -507,14 +507,14 @@ Model HTTP requests and WebSocket upgrades honor `HTTP_PROXY`, `HTTPS_PROXY`, `A
 
 ## Upgrading from v1 and v0.3
 
-DeskDive reads v1 and v0.3 settings and warns when it converts retired fields. Legacy `execution_mode = "step_confirm"` becomes `task_kind = "plan"`, which previews actions without sending input. Invalid types, conflicting fields and embedded credentials still block migration. Preview the changes before writing the file.
+Lucius reads v1 and v0.3 settings and warns when it converts retired fields. Legacy `execution_mode = "step_confirm"` becomes `task_kind = "plan"`, which previews actions without sending input. Invalid types, conflicting fields and embedded credentials still block migration. Preview the changes before writing the file.
 
 ```sh
 # Preview the exact unified diff without modifying anything
-deskdive config migrate --preview
+lucius config migrate --preview
 
 # Apply the migration after saving a private backup
-deskdive config migrate --apply
+lucius config migrate --apply
 ```
 
-Run `deskdive config show --json` afterwards to verify the resolved providers, task kind, and boundary rules.
+Run `lucius config show --json` afterwards to verify the resolved providers, task kind, and boundary rules.

@@ -10,9 +10,9 @@ use std::{
 
 fn start(registry: &std::path::Path) -> (std::process::Child, UnixStream) {
     let (remote, peer) = UnixStream::pair().unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_deskdive"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lucius"));
     command
-        .args(["--deskdive-pipewire-capture", "path=42"])
+        .args(["--lucius-pipewire-capture", "path=42"])
         .env_clear()
         .env("TMPDIR", std::env::temp_dir())
         // Exercise the actual runtime-unavailable reply on any build host.

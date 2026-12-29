@@ -26,7 +26,7 @@ fn json_edits_replace_atomically_and_preserve_bom_mode_and_other_settings() {
         };
         original["env"] = json!({"OPENAI_BASE_URL":"https://private.invalid/v1"});
         let mut registered = original.clone();
-        registered.pointer_mut(servers).unwrap()["deskdive"] = entry;
+        registered.pointer_mut(servers).unwrap()["lucius"] = entry;
 
         for prefix in ["\u{feff}", ""] {
             fs::write(&path, format!("{prefix}{original}")).unwrap();
@@ -87,7 +87,7 @@ fn opencode_disconnect_owns_legacy_and_pooled_entries_but_preserves_local_option
             .as_object_mut()
             .unwrap()
             .extend(options.as_object().unwrap().clone());
-        let original = json!({"mcp":{"servers":{"deskdive":entry}}}).to_string();
+        let original = json!({"mcp":{"servers":{"lucius":entry}}}).to_string();
         fs::write(&path, &original).unwrap();
         assert_eq!(connect(host, &exe, Some(&path)).unwrap(), AlreadyConnected);
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
@@ -128,11 +128,10 @@ fn same_named_wrapper_is_never_overwritten_or_removed() {
     let path = dir.path().join("config");
     let exe = env::current_exe().unwrap();
     let wrapper = dir.path().join(exe.file_name().unwrap());
-    let standard = json!({"mcpServers":{"deskdive":{"command":wrapper,"args":["mcp"]}}});
-    let opencode =
-        json!({"mcp":{"servers":{"deskdive":{"type":"local","command":[wrapper,"mcp"]}}}});
+    let standard = json!({"mcpServers":{"lucius":{"command":wrapper,"args":["mcp"]}}});
+    let opencode = json!({"mcp":{"servers":{"lucius":{"type":"local","command":[wrapper,"mcp"]}}}});
     let codex = format!(
-        "[mcp_servers.deskdive]\ncommand = {}\nargs = ['mcp']\n",
+        "[mcp_servers.lucius]\ncommand = {}\nargs = ['mcp']\n",
         json!(wrapper)
     );
     for (host, raw) in [
@@ -158,11 +157,11 @@ fn codex_round_trip_preserves_custom_server_and_base_url() {
     let saved = fs::read_to_string(&path).unwrap();
     let config: toml::Value = toml::from_str(&saved).unwrap();
     assert_eq!(
-        config["mcp_servers"]["deskdive"]["command"].as_str(),
+        config["mcp_servers"]["lucius"]["command"].as_str(),
         exe.to_str()
     );
     // Codex drops these on Linux unless the entry names them. No values.
-    let env_vars = config["mcp_servers"]["deskdive"].get("env_vars");
+    let env_vars = config["mcp_servers"]["lucius"].get("env_vars");
     if cfg!(target_os = "linux") {
         assert_eq!(
             json!(env_vars),
@@ -175,7 +174,7 @@ fn codex_round_trip_preserves_custom_server_and_base_url() {
                 "XDG_CURRENT_DESKTOP",
                 "HYPRLAND_INSTANCE_SIGNATURE",
                 "DBUS_SESSION_BUS_ADDRESS",
-                "DESKDIVE_SESSION"
+                "LUCIUS_SESSION"
             ])
         );
     } else {
@@ -209,8 +208,8 @@ fn codex_entry_without_env_vars_is_updated_only_on_linux() {
     let rest = "[mcp_servers.other]\ncommand = 'keep' # mine\n";
     let command = json!(exe);
     for old in [
-        format!("[mcp_servers.deskdive]\ncommand = {command}\nargs = ['mcp']\n"),
-        format!("[mcp_servers]\ndeskdive = {{ command = {command}, args = ['mcp'] }}\n"),
+        format!("[mcp_servers.lucius]\ncommand = {command}\nargs = ['mcp']\n"),
+        format!("[mcp_servers]\nlucius = {{ command = {command}, args = ['mcp'] }}\n"),
     ] {
         let raw = format!("{old}\n{rest}");
         fs::write(&path, &raw).unwrap();
@@ -219,8 +218,8 @@ fn codex_entry_without_env_vars_is_updated_only_on_linux() {
             let saved = fs::read_to_string(&path).unwrap();
             let config: toml::Value = toml::from_str(&saved).unwrap();
             assert_eq!(
-                config["mcp_servers"]["deskdive"],
-                fresh["mcp_servers"]["deskdive"]
+                config["mcp_servers"]["lucius"],
+                fresh["mcp_servers"]["lucius"]
             );
             assert!(saved.ends_with(rest), "{saved}");
         }
@@ -233,7 +232,7 @@ fn codex_entry_without_env_vars_is_updated_only_on_linux() {
             fs::write(&path, managed).unwrap();
             assert_eq!(change(false), Removed);
             let left = fs::read_to_string(&path).unwrap();
-            assert!(!left.contains("deskdive") && left.ends_with(rest), "{left}");
+            assert!(!left.contains("lucius") && left.ends_with(rest), "{left}");
         }
     }
 }
@@ -246,7 +245,7 @@ fn customized_codex_env_vars_are_never_changed_or_removed() {
     connect(HostKind::Codex, &exe, Some(&path)).unwrap();
     let fresh = fs::read_to_string(&path).unwrap();
     let old = format!(
-        "[mcp_servers.deskdive]\ncommand = {}\nargs = ['mcp']\n",
+        "[mcp_servers.lucius]\ncommand = {}\nargs = ['mcp']\n",
         json!(exe)
     );
     let mut custom = vec![
@@ -370,7 +369,7 @@ fn copilot_managed_check_is_exact() {
     v["type"] = json!("http");
     assert!(!is_managed_copilot(&v));
     let mut v = base.clone();
-    v["command"] = json!("deskdive");
+    v["command"] = json!("lucius");
     assert!(!is_managed_copilot(&v));
     let mut v = base.clone();
     v["command"] = json!(abs("other-exe").to_str().unwrap());
@@ -539,7 +538,7 @@ fn codex_persistent_entries_never_own_invocation_options() {
     use super::descriptor::codex_registration;
     let exe = env::current_exe().unwrap();
     let raw = format!(
-        "[mcp_servers.deskdive]\ncommand={}\nargs=['mcp']\n",
+        "[mcp_servers.lucius]\ncommand={}\nargs=['mcp']\n",
         json!(exe)
     );
     assert!(codex_registration(&raw).unwrap());
@@ -549,7 +548,7 @@ fn codex_persistent_entries_never_own_invocation_options() {
     assert!(codex_registration(&fs::read_to_string(&path).unwrap()).unwrap());
     assert!(!codex_registration("[mcp_servers.other]").unwrap());
     for custom in [
-        format!("{raw}env_vars=['DESKDIVE_SHELL_RUN_ID']\n"),
+        format!("{raw}env_vars=['LUCIUS_SHELL_RUN_ID']\n"),
         format!("{raw}enabled=false\n"),
         raw.replace("['mcp']", "['mcp', '--attach-only']"),
     ] {

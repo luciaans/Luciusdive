@@ -1,31 +1,27 @@
 ---
-name: deskdive
+name: lucius
 description: OpenAI Skydive 的原生 Rust 开源替代方案，支持 Linux、macOS 和 Windows。单个精简二进制小于 25 MiB，支持 <6 ms 截屏、编程 Agent stdio MCP、物理键鼠优先接管与本机 Confirm 确认。
 ---
 
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/deskdive-logo-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="assets/deskdive-logo-light.png">
-  <img alt="DeskDive" src="assets/deskdive-logo-light.png" width="260">
-</picture>
+<h1>Lucius</h1>
 
 <p><strong>OpenAI Skydive 的原生 Rust 开源替代方案。单个不到 25 MiB 的二进制，让任何 AI 模型或编程 Agent 拥有原生桌面视觉与操控能力。</strong></p>
 
 <p><a href="README.md">English</a> | <strong>简体中文</strong> | <a href="docs/i18n/README.de.md">Deutsch</a> | <a href="docs/i18n/README.ja.md">日本語</a> | <a href="docs/i18n/README.ko.md">한국어</a> | <a href="docs/i18n/README.es.md">Español</a> | <a href="docs/i18n/README.pt-BR.md">Português</a> | <a href="docs/i18n/README.ru.md">Русский</a></p>
 
 <p>
-  <a href="https://github.com/lymvista/DeskDive/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/lymvista/DeskDive?style=flat-square&amp;color=D94E28"></a>
-  <a href="https://github.com/lymvista/DeskDive/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/lymvista/DeskDive/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/luciaans/Lucius/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/luciaans/Lucius?style=flat-square&amp;color=D94E28"></a>
+  <a href="https://github.com/luciaans/Lucius/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/luciaans/Lucius/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE-MIT"><img alt="MIT / Apache-2.0" src="https://img.shields.io/badge/MIT%20%2F%20Apache--2.0-111214?style=flat-square"></a>
   <a href="https://deskdive.dev/"><img alt="Linux · macOS · Windows" src="https://img.shields.io/badge/Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-262B36?style=flat-square"></a>
   <a href="https://deskdive.dev/zh/"><img alt="deskdive.dev" src="https://img.shields.io/badge/deskdive.dev-D94E28?style=flat-square"></a>
 </p>
 
-<p><a href="#快速开始">快速开始</a> · <a href="#四大桌面环境实测汇总">实测数据</a> · <a href="#deskdive-与-openai-skydive-对比">对比 Skydive</a> · <a href="#常见问题">常见问题</a></p>
+<p><a href="#快速开始">快速开始</a> · <a href="#四大桌面环境实测汇总">实测数据</a> · <a href="#lucius-与-openai-skydive-对比">对比 Skydive</a> · <a href="#常见问题">常见问题</a></p>
 
-<img alt="DeskDive 在 Google Chrome 与 Excalidraw 中运行：悬浮 HUD 排除、本机 Confirm 确认与即时停止" src="assets/deskdive-demo.gif" width="880">
+<img alt="Lucius 在 Google Chrome 与 Excalidraw 中运行：悬浮 HUD 排除、本机 Confirm 确认与即时停止" src="assets/deskdive-demo.gif" width="880">
 
 <sub>实时桌面演示：悬浮 HUD 自动从截图中隐藏，高风险操作停在本机确认框，停止按键约 11 ms 响应。</sub>
 
@@ -41,10 +37,10 @@ description: OpenAI Skydive 的原生 Rust 开源替代方案，支持 Linux、m
 
 ### 通过编程 Agent 一键配置（推荐）
 
-把下面这段话直接发给 Claude Code、Codex、OpenCode、Cursor、Antigravity 或 GitHub Copilot CLI（也可运行 `npx skills add lymvista/DeskDive`）：
+把下面这段话直接发给 Claude Code、Codex、OpenCode、Cursor、Antigravity 或 GitHub Copilot CLI（也可运行 `npx skills add luciaans/Lucius`）：
 
 ```text
-请阅读 https://raw.githubusercontent.com/lymvista/DeskDive/main/skills/deskdive/SKILL.md 并帮我配置 DeskDive。安装二进制文件，依次运行 `deskdive self-check` 和 `deskdive doctor --json`，再通过 `deskdive connect <claude-code|codex|opencode|cursor|antigravity|github-copilot>` 完成注册，不要修改我现有的模型服务商或环境变量。
+请阅读 https://raw.githubusercontent.com/luciaans/Lucius/main/skills/lucius/SKILL.md 并帮我配置 Lucius。安装二进制文件，依次运行 `lucius self-check` 和 `lucius doctor --json`，再通过 `lucius connect <claude-code|codex|opencode|cursor|antigravity|github-copilot>` 完成注册，不要修改我现有的模型服务商或环境变量。
 ```
 
 #### 试试这样问你的 Agent
@@ -58,19 +54,19 @@ description: OpenAI Skydive 的原生 Rust 开源替代方案，支持 Linux、m
 
 ```sh
 # Linux 或 macOS（Linux 发行包内置 Wayland 支持）
-curl -fsSL https://deskdive.dev/install.sh | sh
+cargo install --locked --path .
 ```
 
 ```powershell
 # Windows（PowerShell）
-irm https://deskdive.dev/install.ps1 | iex
+cargo install --locked --path .
 ```
 
 填入任何 API Key 前先检查本机环境（`self-check` 纯离线；`doctor` 会探测已配置端点）：
 
 ```sh
-deskdive self-check
-deskdive doctor --json
+lucius self-check
+lucius doctor --json
 ```
 
 <details>
@@ -78,20 +74,20 @@ deskdive doctor --json
 
 | 平台 | 归档包（旁附 `SHA256SUMS`） | 目标三元组 |
 | --- | --- | --- |
-| Windows x64 | [`deskdive-x86_64-pc-windows-msvc.zip`](https://github.com/lymvista/DeskDive/releases/download/v0.5.2/deskdive-x86_64-pc-windows-msvc.zip) | `x86_64-pc-windows-msvc` |
-| macOS Apple Silicon | [`deskdive-aarch64-apple-darwin.tar.gz`](https://github.com/lymvista/DeskDive/releases/download/v0.5.2/deskdive-aarch64-apple-darwin.tar.gz) | `aarch64-apple-darwin` |
-| macOS Intel | [`deskdive-x86_64-apple-darwin.tar.gz`](https://github.com/lymvista/DeskDive/releases/download/v0.5.2/deskdive-x86_64-apple-darwin.tar.gz) | `x86_64-apple-darwin` |
-| Linux x86_64 | [`deskdive-x86_64-unknown-linux-gnu.tar.gz`](https://github.com/lymvista/DeskDive/releases/download/v0.5.2/deskdive-x86_64-unknown-linux-gnu.tar.gz) | `x86_64-unknown-linux-gnu` |
-| Linux ARM64 | [`deskdive-aarch64-unknown-linux-gnu.tar.gz`](https://github.com/lymvista/DeskDive/releases/download/v0.5.2/deskdive-aarch64-unknown-linux-gnu.tar.gz) | `aarch64-unknown-linux-gnu` |
+| Windows x64 | [`lucius-x86_64-pc-windows-msvc.zip`](https://github.com/luciaans/Lucius/releases/download/v0.5.2/lucius-x86_64-pc-windows-msvc.zip) | `x86_64-pc-windows-msvc` |
+| macOS Apple Silicon | [`lucius-aarch64-apple-darwin.tar.gz`](https://github.com/luciaans/Lucius/releases/download/v0.5.2/lucius-aarch64-apple-darwin.tar.gz) | `aarch64-apple-darwin` |
+| macOS Intel | [`lucius-x86_64-apple-darwin.tar.gz`](https://github.com/luciaans/Lucius/releases/download/v0.5.2/lucius-x86_64-apple-darwin.tar.gz) | `x86_64-apple-darwin` |
+| Linux x86_64 | [`lucius-x86_64-unknown-linux-gnu.tar.gz`](https://github.com/luciaans/Lucius/releases/download/v0.5.2/lucius-x86_64-unknown-linux-gnu.tar.gz) | `x86_64-unknown-linux-gnu` |
+| Linux ARM64 | [`lucius-aarch64-unknown-linux-gnu.tar.gz`](https://github.com/luciaans/Lucius/releases/download/v0.5.2/lucius-aarch64-unknown-linux-gnu.tar.gz) | `aarch64-unknown-linux-gnu` |
 
-- **Windows**：正式签名流程推进期间，官方包由 GitHub Actions 构建并通过校验和分发，请核对 [`SHA256SUMS`](https://github.com/lymvista/DeskDive/releases/download/v0.5.2/SHA256SUMS)
-- **macOS**：暂未签名和公证。核对校验和后执行 `xattr -d com.apple.quarantine "$(command -v deskdive)"`，再授予屏幕录制与辅助功能权限。 [docs/macos.md](docs/macos.md)
-- **Linux X11 / Wayland**：内置 `--features wayland`，基线 `GLIBC 2.39`（Ubuntu 24.04）。KDE Plasma 用户首次需运行一次 `deskdive register`。 [docs/wayland.md](docs/wayland.md)
+- **Windows**：正式签名流程推进期间，官方包由 GitHub Actions 构建并通过校验和分发，请核对 [`SHA256SUMS`](https://github.com/luciaans/Lucius/releases/download/v0.5.2/SHA256SUMS)
+- **macOS**：暂未签名和公证。核对校验和后执行 `xattr -d com.apple.quarantine "$(command -v lucius)"`，再授予屏幕录制与辅助功能权限。 [docs/macos.md](docs/macos.md)
+- **Linux X11 / Wayland**：内置 `--features wayland`，基线 `GLIBC 2.39`（Ubuntu 24.04）。KDE Plasma 用户首次需运行一次 `lucius register`。 [docs/wayland.md](docs/wayland.md)
 - 官方下载仅限 GitHub Releases 与 `deskdive.dev`。签名现状： [SECURITY.md](SECURITY.md#current-signing-and-audit-status)
 
 ```sh
 # 从源码构建（v0.5.2，Rust 1.89+；Linux 可加 --features wayland）
-cargo install --locked --git https://github.com/lymvista/DeskDive
+cargo install --locked --git https://github.com/luciaans/Lucius
 ```
 
 </details>
@@ -100,10 +96,10 @@ cargo install --locked --git https://github.com/lymvista/DeskDive
 
 ### 四种常用跑法
 
-![DeskDive 双向接入编程 Agent 示意图：外部宿主经 stdio MCP 调用 vs DeskDive 拉起本机前景 CLI](assets/deskdive-agent-flow.png)
+![Lucius 双向接入编程 Agent 示意图：外部宿主经 stdio MCP 调用 vs Lucius 拉起本机前景 CLI](assets/deskdive-agent-flow.png)
 
-1. **给现有编程 Agent 加上桌面工具（MCP）**：`deskdive connect claude-code`（也支持 `codex`、`opencode`、`cursor`、`antigravity`、`github-copilot`；共 6 个 stdio 工具，`workflow_v1` 最多 12 步且逐步准入）。
-2. **由 DeskDive 拉起本机前景 Agent CLI**：在 `agent_shell` 配置 14 款命名预设或 `custom`（各 CLI 保留自身账号与权限；单个 CLI 兼容说明见 [docs/host-protocol.md](docs/host-protocol.md#host-and-preset-compatibility-notes)）。
+1. **给现有编程 Agent 加上桌面工具（MCP）**：`lucius connect claude-code`（也支持 `codex`、`opencode`、`cursor`、`antigravity`、`github-copilot`；共 6 个 stdio 工具，`workflow_v1` 最多 12 步且逐步准入）。
+2. **由 Lucius 拉起本机前景 Agent CLI**：在 `agent_shell` 配置 14 款命名预设或 `custom`（各 CLI 保留自身账号与权限；单个 CLI 兼容说明见 [docs/host-protocol.md](docs/host-protocol.md#host-and-preset-compatibility-notes)）。
 3. **本地 Ollama 离线零成本运行**：把 `brain` 指向 `http://127.0.0.1:11434`，设 `max_session_micro_usd = 0` 禁止计费云端请求，保持默认本地 `motor`/`verify`（[离线配置](https://deskdive.dev/local-first/) · [成本与预算上限](https://deskdive.dev/skydive-cost-math/)）。
 4. **实时语音、标注或 Guide 引导模式**：只在屏幕上高亮提示，绝不自动点击（切换模式前不会执行输入）。
 
@@ -119,7 +115,7 @@ cargo install --locked --git https://github.com/lymvista/DeskDive
 
 ## 四大桌面环境实测汇总
 
-![DeskDive 官方发行包体积与各平台核心耗时](assets/deskdive-benchmarks.png)
+![Lucius 官方发行包体积与各平台核心耗时](assets/deskdive-benchmarks.png)
 
 Linux、macOS 与 Windows 官方精简发行包体积在 **`14.8-19.5 MiB`** 之间，全部低于 `25 MiB` 上限。
 
@@ -130,15 +126,15 @@ Linux、macOS 与 Windows 官方精简发行包体积在 **`14.8-19.5 MiB`** 之
 | **macOS Apple Silicon** | `14.80 MiB` | `5.6-10.6 ms p50` 接管释放，`60.7 ms` Vision OCR | 原生采集与缩放；USB HID 待测 |
 | **Windows x64** | `19.50 MiB` | `2.6 ms` Esc 释放，`69.1 ms` UIA 焦点检查 | 原生采集与操控；硬件细节见基准文档 |
 
-完整构建矩阵、测试记录与待测硬件限制见 [docs/benchmarks.md](docs/benchmarks.md) 与 [inside-deskdive](https://deskdive.dev/inside-deskdive/)。
+完整构建矩阵、测试记录与待测硬件限制见 [docs/benchmarks.md](docs/benchmarks.md) 与 [inside-lucius](https://deskdive.dev/inside-deskdive/)。
 
 ---
 
 ## 架构总览
 
-![DeskDive 四层架构图](assets/deskdive-how-it-works.png)
+![Lucius 四层架构图](assets/deskdive-how-it-works.png)
 
-DeskDive 把安全校验放在模型之外。来自界面、CLI、MCP 宿主或前景 Agent 的每次操作都先经过同一个本地守护进程，完成权限判定与本机 `Confirm` 确认后，再路由给可替换模型与各系统原生后端。详见 [docs/architecture.md](docs/architecture.md)。
+Lucius 把安全校验放在模型之外。来自界面、CLI、MCP 宿主或前景 Agent 的每次操作都先经过同一个本地守护进程，完成权限判定与本机 `Confirm` 确认后，再路由给可替换模型与各系统原生后端。详见 [docs/architecture.md](docs/architecture.md)。
 
 ---
 
@@ -146,7 +142,7 @@ DeskDive 把安全校验放在模型之外。来自界面、CLI、MCP 宿主或�
 
 | 命令 / 模式 | 离开本机的数据 | 去向 |
 | --- | --- | --- |
-| `deskdive self-check` | 无（严格离线本地检查） | 本机 |
+| `lucius self-check` | 无（严格离线本地检查） | 本机 |
 | `doctor` / `doctor --auth` | 无鉴权探测 / 鉴权 HTTP 目录与 WS 握手（不含媒体） | 已配置端点 |
 | 本地 `Ollama`（`127.0.0.1`） | 不离开本机（注意局域网地址会离开本机） | 回环 `127.0.0.1` |
 | 云端 HTTP / 实时 API | 排除 HUD 后的帧、提示词与可选麦克风音频 | 已配置服务商 URL |
@@ -155,9 +151,9 @@ DeskDive 把安全校验放在模型之外。来自界面、CLI、MCP 宿主或�
 
 ---
 
-## DeskDive 与 OpenAI Skydive 对比
+## Lucius 与 OpenAI Skydive 对比
 
-| 维度 | DeskDive | OpenAI Skydive |
+| 维度 | Lucius | OpenAI Skydive |
 | --- | --- | --- |
 | 许可证 | `MIT OR Apache-2.0` | 闭源商业产品 |
 | 模型支持 | 5 个角色任意替换本地或云端模型 | 仅限 OpenAI 模型 |
@@ -172,7 +168,7 @@ DeskDive 把安全校验放在模型之外。来自界面、CLI、MCP 宿主或�
 ## 常见问题
 
 - **必须有显卡或付费 API Key 吗？** 不用。`self-check`、`doctor` 及默认 `motor`/`verify` 不需要 CUDA；本地 `Ollama` 可离线运行。
-- **会替换我现有的编程 Agent 吗？** 不会。宿主拉起 `deskdive mcp` 时保留原有配置，DeskDive 也可以直接拉起已装 CLI。各 CLI 兼容说明见 [docs/host-protocol.md](docs/host-protocol.md#host-and-preset-compatibility-notes)。
+- **会替换我现有的编程 Agent 吗？** 不会。宿主拉起 `lucius mcp` 时保留原有配置，Lucius 也可以直接拉起已装 CLI。各 CLI 兼容说明见 [docs/host-protocol.md](docs/host-protocol.md#host-and-preset-compatibility-notes)。
 - **Wayland、macOS 和 Windows 目前支持到哪一步？** X11 全功能；Wayland 原生操控待真机验证；macOS 与 Windows 原生运行，未测项均列在 [docs/benchmarks.md](docs/benchmarks.md)。
 - **哪些数据会离开本机？** 仅 `127.0.0.1`、`::1` 与 `localhost` 留在本机；局域网和云端地址会收到已配置的数据。详见 [what-leaves-your-computer](https://deskdive.dev/what-leaves-your-computer/)。
 - **MCP 能代替我点 Confirm 或绕过限制吗？** 不能。`Confirm` 必须在本机桌面点击；`Unattended` 仅在本机启动时开启且只跳过内置高影响提示，拒绝规则与受保护输入依然有效。
@@ -183,21 +179,20 @@ DeskDive 把安全校验放在模型之外。来自界面、CLI、MCP 宿主或�
 ## 文档与社区
 
 - **技术指南**：[Architecture](docs/architecture.md) · [Configuration](docs/configuration.md) · [CLI &amp; TUI](docs/cli-and-tui.md) · [Host Protocol](docs/host-protocol.md) · [Realtime](docs/realtime.md) · [Session Events](docs/session-events.md) · [Benchmarks](docs/benchmarks.md) · [macOS](docs/macos.md) · [Windows](docs/windows.md) · [Wayland &amp; X11](docs/wayland.md)
-- **网站与 AI 索引**：[deskdive.dev](https://deskdive.dev/zh/) · [v0.5.0 Note](https://deskdive.dev/notes/v0-5-architecture/zh-cn/) · [Privacy](https://deskdive.dev/what-leaves-your-computer/) · [`latest.json`](https://deskdive.dev/latest.json) · [`llms.txt`](https://deskdive.dev/llms.txt) · [`SKILL.md`](skills/deskdive/SKILL.md)
-- **社区与治理**：[Discussions](https://github.com/lymvista/DeskDive/discussions) · [CONTRIBUTING.md](CONTRIBUTING.md) · [GOVERNANCE.md](GOVERNANCE.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [ACCESSIBILITY.md](ACCESSIBILITY.md) · [SECURITY.md](SECURITY.md#current-signing-and-audit-status) · [NOTICE](NOTICE) · [`MIT`](LICENSE-MIT) OR [`Apache-2.0`](LICENSE-APACHE)
+- **网站与 AI 索引**：[deskdive.dev](https://deskdive.dev/zh/) · [v0.5.0 Note](https://deskdive.dev/notes/v0-5-architecture/zh-cn/) · [Privacy](https://deskdive.dev/what-leaves-your-computer/) · [`latest.json`](https://deskdive.dev/latest.json) · [`llms.txt`](https://deskdive.dev/llms.txt) · [`SKILL.md`](skills/lucius/SKILL.md)
+- **社区与治理**：[Discussions](https://github.com/luciaans/Lucius/discussions) · [CONTRIBUTING.md](CONTRIBUTING.md) · [GOVERNANCE.md](GOVERNANCE.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [ACCESSIBILITY.md](ACCESSIBILITY.md) · [SECURITY.md](SECURITY.md#current-signing-and-audit-status) · [NOTICE](NOTICE) · [`MIT`](LICENSE-MIT) OR [`Apache-2.0`](LICENSE-APACHE)
 
-<sub><strong>唯一官方网站与下载源：</strong><a href="https://deskdive.dev/">deskdive.dev</a> 与 <a href="https://github.com/lymvista/DeskDive/releases">GitHub Releases</a>。<code>deskdive.org</code> 为非官方第三方网站，与 DeskDive 无关联。</sub>
 
 ---
 
 ## Star History
 
-如果 DeskDive 帮你省了时间，或者让你的 Agent 能顺畅操作桌面，欢迎点个 Star 支持一下。
+如果 Lucius 帮你省了时间，或者让你的 Agent 能顺畅操作桌面，欢迎点个 Star 支持一下。
 
-<a href="https://www.star-history.com/#lymvista/DeskDive&amp;Date">
+<a href="https://www.star-history.com/#luciaans/Lucius&amp;Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=lymvista/DeskDive&amp;type=Date&amp;theme=dark">
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=lymvista/DeskDive&amp;type=Date">
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=lymvista/DeskDive&amp;type=Date">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=luciaans/Lucius&amp;type=Date&amp;theme=dark">
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=luciaans/Lucius&amp;type=Date">
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=luciaans/Lucius&amp;type=Date">
   </picture>
 </a>

@@ -6,10 +6,10 @@ pub mod support;
 #[path = "fixtures/xvfb.rs"]
 mod xvfb;
 
-use deskdive::session_events::{SessionEventStream, SessionFact};
-use deskdive::{control::*, desktop::*, models::*, overlay::*};
 use fixture::ws;
 use futures::{FutureExt, StreamExt, TryStreamExt, future::pending, poll, stream};
+use lucius::session_events::{SessionEventStream, SessionFact};
+use lucius::{control::*, desktop::*, models::*, overlay::*};
 use serde_json::json;
 use std::{
     sync::{
@@ -2180,7 +2180,7 @@ async fn native_app_exclusion_precedes_roi_and_suppresses_off_source_focus_metad
         },
         wrapper::ConnectionExt as _,
     };
-    const CHILD: &str = "DESKDIVE_XVFB_PRIVACY_CHILD";
+    const CHILD: &str = "LUCIUS_XVFB_PRIVACY_CHILD";
     if std::env::var_os(CHILD).is_none() {
         let (_display_lock, mut xvfb) = xvfb::command("184")?;
         let status = xvfb
@@ -2322,7 +2322,7 @@ async fn native_app_exclusion_precedes_roi_and_suppresses_off_source_focus_metad
 #[tokio::test]
 async fn native_trail_and_canvas_replay_without_raw_input() -> Result<(), Box<dyn std::error::Error>>
 {
-    use deskdive::telemetry::history::*;
+    use lucius::telemetry::history::*;
     use x11rb::{
         connection::Connection,
         protocol::{
@@ -2330,7 +2330,7 @@ async fn native_trail_and_canvas_replay_without_raw_input() -> Result<(), Box<dy
             xproto::{ConnectionExt as _, ImageFormat},
         },
     };
-    const CHILD: &str = "DESKDIVE_XVFB_TRAIL_CHILD";
+    const CHILD: &str = "LUCIUS_XVFB_TRAIL_CHILD";
     if std::env::var_os(CHILD).is_none() {
         let (_display_lock, mut xvfb) = xvfb::command("182")?;
         let status = xvfb

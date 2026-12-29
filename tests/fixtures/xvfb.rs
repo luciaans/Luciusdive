@@ -14,7 +14,7 @@ pub(crate) fn command(start: &str) -> io::Result<(File, Command)> {
         .create(true)
         .truncate(false)
         .mode(0o600)
-        .open(std::env::temp_dir().join(format!("deskdive-xvfb-{uid}.lock")))?;
+        .open(std::env::temp_dir().join(format!("lucius-xvfb-{uid}.lock")))?;
     lock.lock()?;
 
     // Arch searches immediately when parsing -a.

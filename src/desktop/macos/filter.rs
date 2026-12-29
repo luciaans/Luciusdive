@@ -247,7 +247,7 @@ mod tests {
         use Selection::*;
         let own = std::process::id() as i32;
         let pid = own + 1;
-        let editor = Some("org.example.deskdive-editor");
+        let editor = Some("org.example.lucius-editor");
         assert_eq!(select_window(None, own, None, true, None, false), Skip);
         assert_eq!(
             select_window(None, pid, editor, true, Some(0.0), false),

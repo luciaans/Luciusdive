@@ -87,7 +87,7 @@ fn display(settings: &RecordingSettings) -> Result<&'static str> {
     if !settings.include_hud {
         return Err(RecordingError::new(
             Code::CleanUnsupported,
-            "Linux desktop capture cannot reliably exclude the DeskDive HUD",
+            "Linux desktop capture cannot reliably exclude the Lucius HUD",
         ));
     }
     if !session::x11_session() {

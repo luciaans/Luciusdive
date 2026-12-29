@@ -543,7 +543,7 @@ impl Dialogue {
         if self.pending_audio.len() == MAX_PENDING_AUDIO {
             self.pending_audio.pop_front();
             self.forwarding_drops = self.forwarding_drops.saturating_add(1);
-            tracing::warn!(target: "deskdive::control", stage = "forwarding",
+            tracing::warn!(target: "lucius::control", stage = "forwarding",
                 dropped = self.forwarding_drops, "audio_queue_drop");
         }
         self.pending_audio.push_back(pcm);

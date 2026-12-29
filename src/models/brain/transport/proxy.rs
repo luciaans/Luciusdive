@@ -243,7 +243,7 @@ mod tests {
         },
     };
 
-    const PROXY_CHILD: &str = "DESKDIVE_PROXY_TEST";
+    const PROXY_CHILD: &str = "LUCIUS_PROXY_TEST";
 
     fn proxy_command(test: &str) -> Command {
         let mut command = isolated_test(module_path!(), test);
@@ -396,7 +396,7 @@ mod tests {
     async fn system_proxy_follows_explicit_rules_cgi_and_exclusions() {
         use super::{Matcher, Url, select};
         const TEST: &str = "system_proxy_follows_explicit_rules_cgi_and_exclusions";
-        const CASE: &str = "DESKDIVE_PROXY_CASE";
+        const CASE: &str = "LUCIUS_PROXY_CASE";
         if std::env::var_os(PROXY_CHILD).is_none() {
             for (case, vars) in [
                 ("system", vec![]),

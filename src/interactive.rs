@@ -1,6 +1,6 @@
 use std::io::{self, BufRead, IsTerminal, Write};
 
-use deskdive::{
+use lucius::{
     control::{
         CommandOrigin, CommandOutcome, ControlError, ControlHandle, FailureDetail, SessionEvent,
         SessionState, TaskKind,
@@ -86,7 +86,7 @@ pub mod transcript {
             let (tx, mut rx) = mpsc::channel(16);
             // A full pipe must never block the runtime or its shutdown.
             let worker = thread::Builder::new()
-                .name("deskdive-transcript".into())
+                .name("lucius-transcript".into())
                 .spawn(move || {
                     while let Some(message) = rx.blocking_recv() {
                         match message {
@@ -156,7 +156,7 @@ pub mod transcript {
 fn console() -> io::Result<mpsc::Receiver<io::Result<String>>> {
     let (tx, rx) = mpsc::channel(8);
     std::thread::Builder::new()
-        .name("deskdive-stdin".into())
+        .name("lucius-stdin".into())
         .spawn(move || {
             for line in io::stdin().lock().lines() {
                 let failed = line.is_err();
@@ -170,7 +170,7 @@ fn console() -> io::Result<mpsc::Receiver<io::Result<String>>> {
 
 fn show(
     state: SessionState,
-    cause: Option<deskdive::control::PauseCause>,
+    cause: Option<lucius::control::PauseCause>,
     error_pause: bool,
     locale: Locale,
     stderr: &Stderr,
@@ -267,6 +267,8 @@ pub async fn run(
     let mut failed = false;
     let mut pending = false;
     let mut request = None;
+    let mut shell_poll = tokio::time::interval(std::time::Duration::from_millis(100));
+    shell_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     stderr.line("Type a command, /resume or quit.");
     show(
         initial.state,
@@ -309,7 +311,7 @@ pub async fn run(
                         if status.state == state {
                             show(state, status.pause_cause, status.error_pause, locale, stderr);
                             let review = status.supervision.and_then(|s| s.handoff);
-                            for key in deskdive::control::HandoffStatus::notices(review, control.handoff_stop_failed()) {
+                            for key in lucius::control::HandoffStatus::notices(review, control.handoff_stop_failed()) {
                                 stderr.line(I18nCatalog::new(locale).text(key));
                             }
                         }
@@ -320,21 +322,7 @@ pub async fn run(
                         break;
                     }
                     if !matches!(state, SessionState::Running | SessionState::Reviewing) {
-                        pending = false;
-                        if let Some(request_id) = request.take() {
-                            match show_reply(control.shell(ShellRequest::Read { request_id }).await?) {
-                                Ok(true) => {}
-                                Ok(false) => {
-                                    request = Some(request_id);
-                                    pending = true;
-                                }
-                                Err(e) if interactive => {
-                                    stderr.line(e);
-                                    failed = true;
-                                }
-                                Err(e) => return Err(e),
-                            }
-                        }
+                        pending = request.is_some();
                     }
                 }
                 SessionEvent::Text(delta) => {
@@ -355,6 +343,21 @@ pub async fn run(
                     failed = true;
                 }
             },
+            // Ready can precede shell retirement. No further state event is guaranteed.
+            _ = shell_poll.tick(), if request.is_some() => {
+                let request_id = request.unwrap();
+                match show_reply(control.shell(ShellRequest::Read { request_id }).await?) {
+                    Ok(false) => continue,
+                    Ok(true) => {}
+                    Err(e) if interactive => {
+                        stderr.line(e);
+                        failed = true;
+                    }
+                    Err(e) => return Err(e),
+                }
+                request = None;
+                pending = false;
+            }
             outcome = async { terminal.as_mut().unwrap().await }, if terminal.is_some() => {
                 terminal = None;
                 let outcome = outcome?;
@@ -419,7 +422,7 @@ pub async fn run(
                         failed = true;
                         stderr.line("Use /reconnect if the monitor disconnected or /resume after a pause.");
                     }
-                    Err(ControlError::Model(deskdive::models::ModelError::Unavailable(reason))) if interactive => {
+                    Err(ControlError::Model(lucius::models::ModelError::Unavailable(reason))) if interactive => {
                         failed = true;
                         stderr.line(reason);
                     }
@@ -455,7 +458,7 @@ async fn show_attached(host: &IpcHost, startup: bool) -> Result<(), Error> {
     let stderr = Stderr::default();
     if startup {
         stderr.line(format_args!(
-            "task_kind={} stop=[deskdive stop, /stop{}]",
+            "task_kind={} stop=[lucius stop, /stop{}]",
             task_name(status.settings.mode),
             if cfg!(unix) { ", SIGUSR1" } else { "" }
         ));
@@ -464,11 +467,11 @@ async fn show_attached(host: &IpcHost, startup: bool) -> Result<(), Error> {
     if let Some(name) = status.shell.and_then(|s| s.selected) {
         stderr.line(format_args!(
             "{name} · {}",
-            ui.text(deskdive::i18n::MsgKey::ShellScopeDisclosure)
+            ui.text(lucius::i18n::MsgKey::ShellScopeDisclosure)
         ));
     }
     for key in
-        deskdive::control::HandoffStatus::notices(review, status.recording.error_code.is_some())
+        lucius::control::HandoffStatus::notices(review, status.recording.error_code.is_some())
     {
         stderr.line(ui.text(key));
     }
@@ -512,7 +515,7 @@ async fn attached_shell(
             return Err(ControlError::InvalidRequest(code).into());
         }
         Ok(IpcResponse::Busy { owner }) => return Err(HostError::Busy(owner).into()),
-        Err(error) if deskdive::cli::uncertain_ack(&error) => {
+        Err(error) if lucius::cli::uncertain_ack(&error) => {
             Stderr::default().line(format_args!(
                 "{} {request_id}",
                 I18nCatalog::new(locale).text(PromptChecking)

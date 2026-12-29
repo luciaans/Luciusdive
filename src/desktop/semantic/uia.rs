@@ -33,8 +33,8 @@ use crate::{
     surface::SurfaceBindingRef,
 };
 
-const HELPER_ARG: &str = "--deskdive-uia-helper";
-const EDITOR_ARG: &str = "--deskdive-uia-editor";
+const HELPER_ARG: &str = "--lucius-uia-helper";
+const EDITOR_ARG: &str = "--lucius-uia-editor";
 const EDITOR_REPLY_LIMIT: usize = 8192;
 const MAX_REQUEST: usize = 64 * 1024;
 const MAX_REPLY: usize = 2 * 1024 * 1024;
@@ -64,7 +64,7 @@ impl std::task::Wake for InvokePermit {
 #[cfg(windows)]
 impl InvokePermit {
     fn name(id: uuid::Uuid) -> Vec<u16> {
-        format!("Local\\DeskDive.Press.{id}\0")
+        format!("Local\\Lucius.Press.{id}\0")
             .encode_utf16()
             .collect()
     }

@@ -78,7 +78,7 @@ mod unix {
     fn isolate() -> Option<Isolated> {
         let thread = std::thread::current();
         let test = thread.name().unwrap();
-        const CHILD: &str = "DESKDIVE_HELPER_TEST";
+        const CHILD: &str = "LUCIUS_HELPER_TEST";
         if std::env::var(CHILD).as_deref() == Ok(test) {
             assert_eq!(
                 std::env::current_dir().unwrap(),
@@ -96,7 +96,7 @@ mod unix {
             .env("HOME", home.path())
             .env("XDG_CONFIG_HOME", home.path().join(".config"))
             .env("XDG_RUNTIME_DIR", home.path())
-            .env("DESKDIVE_TEST_PROVIDER_SECRET", "test-value")
+            .env("LUCIUS_TEST_PROVIDER_SECRET", "test-value")
             .output()
             .unwrap();
         assert!(
@@ -182,7 +182,7 @@ mod unix {
     #[tokio::test]
     async fn explicit_arguments_and_no_inherited_secrets() {
         let Some(_isolation) = isolate() else { return };
-        let mut config = shell(r#"printf '%s\n' "${DESKDIVE_TEST_PROVIDER_SECRET-unset} $1""#);
+        let mut config = shell(r#"printf '%s\n' "${LUCIUS_TEST_PROVIDER_SECRET-unset} $1""#);
         config.args.extend(["sh".into(), "$(echo expanded)".into()]);
         assert_eq!(
             launch(config).await.receive().await.unwrap(),

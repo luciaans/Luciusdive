@@ -7,7 +7,8 @@ use std::{
     time::Duration,
 };
 
-use deskdive::{
+use futures::{FutureExt, StreamExt};
+use lucius::{
     config::{AppConfig, CredentialsStore, EnvFileStore},
     desktop::{Capabilities, CaptureRequest},
     diagnostics::{ModelEvidence, RoutedProbeError, probe_routed},
@@ -17,8 +18,7 @@ use deskdive::{
     recording::{self, RecordingErrorCode},
 };
 #[cfg(target_os = "linux")]
-use deskdive::{desktop::DesktopBackend, session::Outcome};
-use futures::{FutureExt, StreamExt};
+use lucius::{desktop::DesktopBackend, session::Outcome};
 use serde::Serialize;
 use tokio::{process::Command, time::timeout};
 use url::Url;
@@ -148,7 +148,7 @@ impl Report {
             }
             let status = if next.is_empty() { "ok" } else { "issues" };
             if next.is_empty() {
-                next.push("deskdive run --text-only");
+                next.push("lucius run --text-only");
             }
             serde_json::to_writer(
                 &mut out,
@@ -343,9 +343,8 @@ fn worker_result(report: &mut Report, name: &str, minor: u8, python: &Path, code
 #[cfg(target_os = "linux")]
 const DISPLAY_FIX: &str = "Check the X11 session and its extensions on the current DISPLAY";
 #[cfg(not(target_os = "linux"))]
-const DISPLAY_FIX: &str = "deskdive run --headless --text-only";
-const WAYLAND_FIX: &str =
-    "deskdive doctor --session wayland (or sign in on Xorg with --session x11)";
+const DISPLAY_FIX: &str = "lucius run --headless --text-only";
+const WAYLAND_FIX: &str = "lucius doctor --session wayland (or sign in on Xorg with --session x11)";
 
 #[cfg(target_os = "linux")]
 struct X11SocketEvidence {
@@ -402,15 +401,15 @@ fn x11_diagnostic(
     let (hint, fix) = match (evidence.local_x0, evidence.read_only_mount) {
         (true, _) => (
             "X0 is a local socket. If access is refused, check the graphical session and X11 access settings.",
-            "DISPLAY=:0 deskdive doctor --session x11",
+            "DISPLAY=:0 lucius doctor --session x11",
         ),
         (false, Some(false)) => (
             "If the socket directory is writable, xvfb-run can provide a temporary display.",
-            "xvfb-run -a deskdive doctor",
+            "xvfb-run -a lucius doctor",
         ),
         (false, _) => (
             "No local X0 socket found.",
-            "deskdive run --headless --text-only",
+            "lucius run --headless --text-only",
         ),
     };
     let note = format!("{mount} {hint}");
@@ -480,7 +479,7 @@ fn extensions(report: &mut Report, display: &str) -> bool {
 /// XWayland's root holds no native Wayland windows, so its capture can succeed
 /// with nothing in it. On a real X11 server a black screen is a valid frame.
 fn x11_image(report: &mut Report, xwayland: bool, frame: &image::RgbaImage) {
-    if xwayland && deskdive::frame::is_blank(frame) {
+    if xwayland && lucius::frame::is_blank(frame) {
         report.check(
             "X11 image",
             false,
@@ -508,7 +507,7 @@ fn input_checks(
     xwayland: bool,
 ) {
     let fix = if xwayland {
-        "deskdive doctor --session wayland (or sign in on Xorg)"
+        "lucius doctor --session wayland (or sign in on Xorg)"
     } else {
         DISPLAY_FIX
     };
@@ -666,7 +665,7 @@ fn wayland_input_checks(report: &mut Report, enabled: bool) {
     wayland_input_monitor(
         report,
         enabled,
-        deskdive::desktop::wayland::probe_evdev_monitor,
+        lucius::desktop::wayland::probe_evdev_monitor,
     );
     #[cfg(not(feature = "wayland"))]
     report.check(
@@ -688,7 +687,7 @@ async fn wayland_display(
     request: CaptureRequest,
     config: &AppConfig,
 ) -> Result<(), super::Error> {
-    use deskdive::session::Session;
+    use lucius::session::Session;
     if !config.privacy.is_default() || !config.boundaries.private_apps.is_empty() {
         report.check(
             "Wayland capture",
@@ -700,12 +699,12 @@ async fn wayland_display(
     }
     #[cfg(feature = "wayland")]
     {
-        use deskdive::desktop::wayland::CaptureTool;
+        use lucius::desktop::wayland::CaptureTool;
         remote_desktop(
             report,
-            deskdive::diagnostics::remote_desktop_device_types().await,
+            lucius::diagnostics::remote_desktop_device_types().await,
         );
-        let shell = deskdive::desktop::wayland::has_layer_shell();
+        let shell = lucius::desktop::wayland::has_layer_shell();
         let detail = match shell {
             Some(true) => {
                 "zwlr_layer_shell_v1 available for a transparent, click-through Guide overlay"
@@ -730,7 +729,7 @@ async fn wayland_display(
                 "Check the GStreamer PipeWire plugin",
             )),
             CaptureTool::KWin => {
-                let registration = deskdive::desktop::kwin::inspect_current();
+                let registration = lucius::desktop::kwin::inspect_current();
                 report.check(
                     "KWin desktop entry",
                     registration.ok,
@@ -746,7 +745,7 @@ async fn wayland_display(
                     );
                     return Ok(());
                 }
-                Some(("spectacle", "--version", "deskdive register"))
+                Some(("spectacle", "--version", "lucius register"))
             }
             _ => None,
         };
@@ -777,7 +776,7 @@ async fn wayland_display(
     }
     let fix = "check that grim is installed and the compositor supports screen capture";
 
-    let desktop = match deskdive::desktop::desktop_for(Session::Wayland) {
+    let desktop = match lucius::desktop::desktop_for(Session::Wayland) {
         Ok(desktop) => desktop,
         Err(e) => {
             report.check("Wayland capture", false, e.to_string(), fix);
@@ -785,7 +784,7 @@ async fn wayland_display(
         }
     };
     desktop.configure_boundaries(&config.boundaries);
-    let visibility = deskdive::config::effective_visibility(&config.privacy, &config.boundaries);
+    let visibility = lucius::config::effective_visibility(&config.privacy, &config.boundaries);
     desktop.configure_visibility(&visibility.privacy)?;
     let obs = match desktop.observe(request).await {
         Ok(obs) => obs,
@@ -798,7 +797,7 @@ async fn wayland_display(
     report.check("Wayland capture", true, format!("via {via}"), "");
     #[cfg(feature = "wayland")]
     if let Some(hint) =
-        deskdive::desktop::wayland::WaylandDesktop::blank_capture_diagnostic(&obs.frame)
+        lucius::desktop::wayland::WaylandDesktop::blank_capture_diagnostic(&obs.frame)
     {
         report.check(
             "Wayland image",
@@ -836,7 +835,7 @@ async fn display(
 ) -> Result<(), super::Error> {
     #[cfg(target_os = "linux")]
     let (desktop, xwayland) = {
-        use deskdive::session::{self, Session};
+        use lucius::session::{self, Session};
         let xwayland = match session::resolve() {
             Outcome::Headless => {
                 report_x11_failure(
@@ -855,7 +854,7 @@ async fn display(
                     DoctorCheckDisplay,
                     false,
                     reason,
-                    "deskdive doctor --session wayland (or --session x11)",
+                    "lucius doctor --session wayland (or --session x11)",
                 );
                 return Ok(());
             }
@@ -869,7 +868,7 @@ async fn display(
                     format!("{session} support"),
                     false,
                     reason,
-                    "cargo install --locked --features wayland --git https://github.com/lymvista/DeskDive",
+                    "cargo install --locked --features wayland --git https://github.com/luciaans/Lucius",
                 );
                 if session == Session::Wayland {
                     wayland_input_checks(report, config.control.wayland_monitor);
@@ -897,13 +896,13 @@ async fn display(
             return Ok(());
         };
         // An explicit --session x11 skips the resolver's reachability check.
-        let desktop = match deskdive::desktop::X11Desktop::with_settings(&config.control) {
+        let desktop = match lucius::desktop::X11Desktop::with_settings(&config.control) {
             Ok(desktop) => desktop,
             Err(e) if xwayland => {
                 report.check(DoctorCheckDesktop, false, e.to_string(), WAYLAND_FIX);
                 return Ok(());
             }
-            Err(e @ deskdive::desktop::DesktopError::Unavailable(_)) => {
+            Err(e @ lucius::desktop::DesktopError::Unavailable(_)) => {
                 report_x11_failure(
                     report,
                     DoctorCheckDesktop,
@@ -920,7 +919,7 @@ async fn display(
         (desktop, xwayland || xwayland_server)
     };
     #[cfg(not(target_os = "linux"))]
-    let (desktop, xwayland) = (deskdive::desktop::platform_desktop()?, false);
+    let (desktop, xwayland) = (lucius::desktop::platform_desktop()?, false);
     desktop.configure_visibility(&config.privacy)?;
     desktop.configure_boundaries(&config.boundaries);
     let caps = desktop.capabilities();
@@ -957,12 +956,11 @@ async fn display(
     #[cfg(target_os = "linux")]
     let (captured, preflight) = {
         let frame = observation.as_ref().ok();
-        let captured =
-            frame.is_some_and(|obs| !(xwayland && deskdive::frame::is_blank(&obs.frame)));
+        let captured = frame.is_some_and(|obs| !(xwayland && lucius::frame::is_blank(&obs.frame)));
         let focused = frame.is_some_and(|obs| desktop.window_identity(obs).is_some());
         let preflight = match frame {
             Some(obs) if captured && focused => {
-                desktop.preflight_focus(obs).await == deskdive::desktop::CheckResult::Matched
+                desktop.preflight_focus(obs).await == lucius::desktop::CheckResult::Matched
             }
             _ => false,
         };
@@ -1083,7 +1081,7 @@ fn key_fix(key: &str) -> String {
     }
 }
 
-pub use deskdive::diagnostics::{ProbeFailure, probe};
+pub use lucius::diagnostics::{ProbeFailure, probe};
 
 fn probe_detail(error: &ProbeFailure) -> CheckText {
     let key = match error {
@@ -1113,7 +1111,7 @@ fn local(url: &Url) -> bool {
 fn selected_providers(
     config: &AppConfig,
     all_routes: bool,
-) -> Result<Vec<(&str, deskdive::config::ProviderConfig)>, ModelError> {
+) -> Result<Vec<(&str, lucius::config::ProviderConfig)>, ModelError> {
     let mut selected = Vec::new();
     for (role, route) in config.routing.iter() {
         if let Some(provider) = config.active_provider(role, route)? {
@@ -1175,7 +1173,7 @@ pub(crate) async fn models(
         ) {
             continue;
         }
-        let Ok(url) = deskdive::diagnostics::public_probe_url(&profile) else {
+        let Ok(url) = lucius::diagnostics::public_probe_url(&profile) else {
             report.check(
                 DoctorCheckEndpoint,
                 false,
@@ -1320,7 +1318,7 @@ pub async fn run_with_options(
     let locale = hud.locale;
     let mut report = Report::default();
     #[cfg(target_os = "macos")]
-    let grants = Some(deskdive::desktop::MacDesktop::consent_status());
+    let grants = Some(lucius::desktop::MacDesktop::consent_status());
     #[cfg(not(target_os = "macos"))]
     let grants = None;
     consent_checks(&mut report, grants);
@@ -1330,7 +1328,7 @@ pub async fn run_with_options(
         monitor_id: config.control.monitor_id.clone(),
         full_desktop: config.control.monitor_id.is_none()
             && config.control.default_capture_source
-                == deskdive::config::DefaultCaptureSource::FullDesktop,
+                == lucius::config::DefaultCaptureSource::FullDesktop,
         ..Default::default()
     };
     if let Err(e) = display(&mut report, hud, request, config).await {
@@ -1361,11 +1359,10 @@ pub async fn run(
     json: bool,
     hud: overlay::HudOptions,
 ) -> Result<(), super::Error> {
-    let path = deskdive::config::default_config_dir()
+    let path = lucius::config::default_config_dir()
         .ok_or("Home directory unavailable")?
         .join("env");
-    let all_routes =
-        all_routes || std::env::var("DESKDIVE_DOCTOR_ALL_ROUTES").as_deref() == Ok("1");
+    let all_routes = all_routes || std::env::var("LUCIUS_DOCTOR_ALL_ROUTES").as_deref() == Ok("1");
     let store = EnvFileStore::new(path);
     if auth {
         let mut report = Report::default();
@@ -1522,7 +1519,7 @@ mod tests {
     #[test]
     fn raw_injection_does_not_imply_supervised_actions() {
         use super::{Capabilities, Duration, I18nCatalog, Locale, Report, input_checks};
-        use deskdive::desktop::{InterventionCapability, InterventionSource};
+        use lucius::desktop::{InterventionCapability, InterventionSource};
 
         let catalog = I18nCatalog::new(Locale::En);
         for (raw, monitor, live, bound, capture, ready) in [
@@ -1663,7 +1660,7 @@ mod tests {
     #[test]
     fn a_working_display_or_wayland_selection_takes_precedence_over_x0() {
         use super::{Outcome, X11SocketEvidence, x11_diagnostic};
-        use deskdive::session::{Control, How, Session};
+        use lucius::session::{Control, How, Session};
 
         for (session, how) in [
             (
@@ -1693,15 +1690,15 @@ mod tests {
     fn missing_and_unreachable_displays_offer_only_local_recovery() {
         use super::{Outcome, X11SocketEvidence, x11_diagnostic};
 
-        let local = "DISPLAY=:0 deskdive doctor --session x11";
-        let headless = "deskdive run --headless --text-only";
+        let local = "DISPLAY=:0 lucius doctor --session x11";
+        let headless = "lucius run --headless --text-only";
         for (read_only_mount, local_x0, expected) in [
             (Some(true), true, local),
             (Some(false), true, local),
             (None, true, local),
             // Missing entries, regular files and symlinks all give local_x0 = false.
             (Some(true), false, headless),
-            (Some(false), false, "xvfb-run -a deskdive doctor"),
+            (Some(false), false, "xvfb-run -a lucius doctor"),
             (None, false, headless),
         ] {
             for outcome in [

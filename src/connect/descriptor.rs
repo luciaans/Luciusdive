@@ -78,7 +78,7 @@ pub(crate) fn codex_registration(raw: &str) -> io::Result<bool> {
         return Ok(false);
     };
     let servers = servers.as_table_like().ok_or(io::ErrorKind::InvalidData)?;
-    match servers.get("deskdive") {
+    match servers.get("lucius") {
         None => Ok(false),
         Some(entry) if super::is_managed_toml(entry) => Ok(true),
         Some(_) => Err(io::ErrorKind::AlreadyExists.into()),

@@ -6,7 +6,8 @@ use std::{
     time::Duration,
 };
 
-use deskdive::{
+use futures::{Stream, StreamExt, future::BoxFuture, stream::BoxStream};
+use lucius::{
     audio::{AudioBackend, AudioError, Pcm},
     control::*,
     desktop::{
@@ -21,7 +22,6 @@ use deskdive::{
     },
     overlay::{OverlayEvent, OverlayShape, PillState},
 };
-use futures::{Stream, StreamExt, future::BoxFuture, stream::BoxStream};
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, timeout};
 
@@ -95,7 +95,7 @@ async fn capture_excludes_the_hud_and_restores_even_after_a_backend_error() {
 
 #[tokio::test]
 async fn explicit_client_monitor_overrides_the_default_until_removed() {
-    use deskdive::host::{Host, LocalHost, SubmitOptions};
+    use lucius::host::{Host, LocalHost, SubmitOptions};
     let display = |id: &str, x| MonitorInfo {
         id: id.into(),
         primary: x == 0,
@@ -182,7 +182,7 @@ fn redirect_voice() -> BrainEvent {
 }
 
 async fn dormant_control() -> (Arc<Harness>, ControlHandle) {
-    use deskdive::models::{ConnectionId, brain::history::EpochId};
+    use lucius::models::{ConnectionId, brain::history::EpochId};
     let io = duplex_harness();
     let control = io.start().await;
     control
@@ -391,8 +391,8 @@ async fn a_capture_only_desktop_can_be_watched_but_never_driven() {
         }),
         Update::Ready(Action::Text("hello".into())),
         // Each of these would start a process or send input.
-        semantic("open_url", "deskdive-test://never"),
-        semantic("launch_app", "deskdive-no-such-app"),
+        semantic("open_url", "lucius-test://never"),
+        semantic("launch_app", "lucius-no-such-app"),
         semantic("focus_window", "Editor"),
         semantic("clipboard_paste", "hello"),
         semantic("click", "OK"),
@@ -1232,7 +1232,7 @@ async fn brain_waits_can_repeat_without_injecting_input() {
 #[tokio::test(start_paused = true)]
 async fn task_seam_five_active_waits_outlive_response_timeout_and_finish_once() {
     let mut capabilities = ModelCapabilities::default();
-    capabilities.declared.structured_tools = deskdive::models::StructuredTools::Declared;
+    capabilities.declared.structured_tools = lucius::models::StructuredTools::Declared;
     let io = Arc::new(Harness {
         capabilities,
         ..Default::default()
@@ -1389,8 +1389,8 @@ impl DesktopBackend for AdvancingDesktop {
     }
     fn preflight<'a>(
         &'a self,
-        target: &'a deskdive::desktop::TargetBinding,
-    ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+        target: &'a lucius::desktop::TargetBinding,
+    ) -> BoxFuture<'a, lucius::desktop::CheckResult> {
         self.0.preflight(target)
     }
     fn observe(&self, request: CaptureRequest) -> BoxFuture<'_, Result<Observation, DesktopError>> {
@@ -1481,8 +1481,8 @@ async fn monitor_loss_after_capability_downgrade_still_releases_unresolved_backe
 
 #[tokio::test]
 async fn exact_alias_precedes_agent_routing_and_cannot_escape_to_the_brain() {
-    use deskdive::daemon::{IpcResponse, ShellRequest};
-    let app = deskdive::config::AppConfig::from_toml_str(
+    use lucius::daemon::{IpcResponse, ShellRequest};
+    let app = lucius::config::AppConfig::from_toml_str(
         r#"
         [routing]
         prompt_target = "agent_shell"
@@ -1612,8 +1612,8 @@ impl DesktopBackend for CornerTickDesktop {
     }
     fn preflight<'a>(
         &'a self,
-        target: &'a deskdive::desktop::TargetBinding,
-    ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+        target: &'a lucius::desktop::TargetBinding,
+    ) -> BoxFuture<'a, lucius::desktop::CheckResult> {
         self.inner.preflight(target)
     }
     fn observe(&self, request: CaptureRequest) -> BoxFuture<'_, Result<Observation, DesktopError>> {
@@ -2123,7 +2123,7 @@ async fn with_stalled_audio(
         io.clone(),
         Some(audio.clone()),
         ModelBundle {
-            decider: Arc::new(deskdive::models::LocalDecider::default()),
+            decider: Arc::new(lucius::models::LocalDecider::default()),
             brain: io.clone(),
             speech: io.clone(),
             motor: io.clone(),
@@ -2762,7 +2762,7 @@ async fn local_key_and_text_confirmation_requires_fresh_target_progress() {
 
 #[tokio::test(start_paused = true)]
 async fn keyboard_confirmation_requires_stable_valid_visible_bounds() {
-    use deskdive::desktop::WindowGeometry;
+    use lucius::desktop::WindowGeometry;
     let outer = Rect {
         x: 0,
         y: 0,
@@ -2922,7 +2922,7 @@ async fn brain_at(
 
 #[tokio::test]
 async fn brain_recovers_after_capture_loss_only_through_bare_inspect_or_wait() {
-    use deskdive::models::{
+    use lucius::models::{
         ConnectionId,
         brain::{PromptEpoch, history::EpochId},
     };
@@ -2945,7 +2945,7 @@ async fn brain_recovers_after_capture_loss_only_through_bare_inspect_or_wait() {
         let delivered = |id| {
             tx.unbounded_send(BrainEvent::FrameDelivery {
                 epoch,
-                delivery: deskdive::frame::FrameDelivery::Sent(id),
+                delivery: lucius::frame::FrameDelivery::Sent(id),
             })
             .unwrap()
         };
@@ -3122,8 +3122,8 @@ async fn idle_speech_wins_over_simultaneous_brain_completion() {
     assert_eq!(io.brains.lock().unwrap().len(), 2);
 }
 
-fn passthrough_speech() -> Arc<dyn deskdive::models::Speech> {
-    deskdive::models::speech::build(
+fn passthrough_speech() -> Arc<dyn lucius::models::Speech> {
+    lucius::models::speech::build(
         &ProfileConfig {
             adapter: "passthrough".into(),
             model: None,
@@ -3160,7 +3160,7 @@ async fn duplex_speech_keeps_bounded_deadline_and_passthrough_ignores_idle_deadl
     tx.unbounded_send(vec![7, 8]).unwrap();
     assert_eq!(
         futures::TryStreamExt::try_next(&mut stream).await.unwrap(),
-        Some(deskdive::models::SpeechEvent::Audio(vec![7, 8]))
+        Some(lucius::models::SpeechEvent::Audio(vec![7, 8]))
     );
     cancel.cancel();
     assert!(matches!(
@@ -3172,12 +3172,12 @@ async fn duplex_speech_keeps_bounded_deadline_and_passthrough_ignores_idle_deadl
         io: Arc<Harness>,
         deadlines: Arc<std::sync::Mutex<Vec<Instant>>>,
     }
-    impl deskdive::models::Speech for SpeechDeadlineRecorder {
+    impl lucius::models::Speech for SpeechDeadlineRecorder {
         fn open(
             &self,
             ctx: Ctx,
-            input: deskdive::models::Input<Pcm>,
-        ) -> deskdive::models::Output<deskdive::models::SpeechEvent> {
+            input: lucius::models::Input<Pcm>,
+        ) -> lucius::models::Output<lucius::models::SpeechEvent> {
             self.deadlines.lock().unwrap().push(ctx.deadline);
             self.io.open(ctx, input)
         }
@@ -3355,12 +3355,12 @@ async fn brain_eof_during_playback_preserves_active_microphone_recognizer() {
         calls: Arc<std::sync::atomic::AtomicUsize>,
         drop_first: Arc<tokio::sync::Notify>,
     }
-    impl deskdive::models::Brain for ClosingBrain {
+    impl lucius::models::Brain for ClosingBrain {
         fn open(
             &self,
             _ctx: Ctx,
-            mut input: deskdive::models::Input<BrainInput>,
-        ) -> deskdive::models::Output<BrainEvent> {
+            mut input: lucius::models::Input<BrainInput>,
+        ) -> lucius::models::Output<BrainEvent> {
             let call = self.calls.fetch_add(1, Ordering::Relaxed);
             let drop_first = self.drop_first.clone();
             if call == 0 {
@@ -3580,7 +3580,7 @@ impl GatedDuplex {
     async fn connect_with(
         io: Arc<Harness>,
         desktop: Arc<dyn DesktopBackend>,
-        speech: Arc<dyn deskdive::models::Speech>,
+        speech: Arc<dyn lucius::models::Speech>,
     ) -> (Arc<Self>, ControlHandle) {
         let duplex = Arc::new(Self {
             io: io.clone(),
@@ -3599,7 +3599,7 @@ impl GatedDuplex {
             io.clone(),
             Some(duplex.clone()),
             ModelBundle {
-                decider: Arc::new(deskdive::models::LocalDecider::default()),
+                decider: Arc::new(lucius::models::LocalDecider::default()),
                 brain: duplex.clone(),
                 speech,
                 motor: io.clone(),
@@ -3613,7 +3613,7 @@ impl GatedDuplex {
     }
 }
 
-impl deskdive::models::Brain for GatedDuplex {
+impl lucius::models::Brain for GatedDuplex {
     fn open(&self, _: Ctx, input: Input<BrainInput>) -> Output<BrainEvent> {
         *self.input.lock().unwrap() = Some(input);
         let mut events = self.events.0.lock().unwrap();
@@ -3622,7 +3622,7 @@ impl deskdive::models::Brain for GatedDuplex {
         }
         let finished = self.finished.clone();
         let text_read = self.text_read.clone();
-        let projection = deskdive::models::exchange::ExchangeContext::current();
+        let projection = lucius::models::exchange::ExchangeContext::current();
         events
             .stream()
             .inspect(move |event| {
@@ -3919,7 +3919,7 @@ async fn duplex_interruptions_and_brain_errors_preempt_work_and_playback() {
 
 #[tokio::test]
 async fn fresh_cancellation_after_barge_in_works_before_a_replacement_frame() {
-    use deskdive::models::{ConnectionId, brain::history::EpochId};
+    use lucius::models::{ConnectionId, brain::history::EpochId};
     let io = duplex_harness();
     let (duplex, control) = GatedDuplex::start(io.clone()).await;
     let _input = duplex.read_opening().await;
@@ -4683,8 +4683,8 @@ impl DesktopBackend for SwitchingDesktop {
     }
     fn preflight<'a>(
         &'a self,
-        target: &'a deskdive::desktop::TargetBinding,
-    ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+        target: &'a lucius::desktop::TargetBinding,
+    ) -> BoxFuture<'a, lucius::desktop::CheckResult> {
         self.0.preflight(target)
     }
     fn paste_chord(&self) -> Vec<String> {
@@ -5123,7 +5123,7 @@ struct WakingBrain {
     cancel: Arc<std::sync::Mutex<Option<BrainEvent>>>,
 }
 
-impl deskdive::models::Brain for WakingBrain {
+impl lucius::models::Brain for WakingBrain {
     fn open(&self, _: Ctx, input: Input<BrainInput>) -> Output<BrainEvent> {
         *self.input.lock().unwrap() = Some(input);
         let mut rx = self.events.stream();
@@ -5267,7 +5267,7 @@ struct CoopBrain {
     budget_exhausted: Arc<std::sync::atomic::AtomicBool>,
 }
 
-impl deskdive::models::Brain for CoopBrain {
+impl lucius::models::Brain for CoopBrain {
     fn open(&self, _: Ctx, input: Input<BrainInput>) -> Output<BrainEvent> {
         use futures::{FutureExt as _, stream};
         use std::task::Poll;
@@ -5685,8 +5685,8 @@ async fn instant_tab_switch_rechecks_live_focus_before_sending_key() {
     impl DesktopBackend for FocusShiftDesktop {
         fn preflight<'a>(
             &'a self,
-            target: &'a deskdive::desktop::TargetBinding,
-        ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+            target: &'a lucius::desktop::TargetBinding,
+        ) -> BoxFuture<'a, lucius::desktop::CheckResult> {
             self.io.preflight(target)
         }
         fn observe(
@@ -5771,10 +5771,10 @@ async fn instant_tab_switch_rechecks_live_focus_before_sending_key() {
 async fn voice_tab_switch_from_listening_retires_generation() {
     struct NextTabSpeech;
 
-    impl deskdive::models::Speech for NextTabSpeech {
-        fn open(&self, _ctx: Ctx, input: Input<Pcm>) -> Output<deskdive::models::SpeechEvent> {
+    impl lucius::models::Speech for NextTabSpeech {
+        fn open(&self, _ctx: Ctx, input: Input<Pcm>) -> Output<lucius::models::SpeechEvent> {
             input
-                .map(|_| Ok(deskdive::models::SpeechEvent::Final("next tab".into())))
+                .map(|_| Ok(lucius::models::SpeechEvent::Final("next tab".into())))
                 .boxed()
         }
     }
@@ -5987,7 +5987,7 @@ async fn switching_to_standard_during_dry_run_admission_never_actuates_the_tail(
 
 #[tokio::test]
 async fn dry_run_locates_and_returns_the_numbered_hud_preview_without_actuating() {
-    use deskdive::overlay::HudPresentation;
+    use lucius::overlay::HudPresentation;
     let io = Arc::new(Harness::default());
     io.capture_only.store(true, Ordering::Relaxed);
     let control = io
@@ -6068,7 +6068,7 @@ async fn invalid_locations_cannot_authorize_a_query() {
 
 #[tokio::test]
 async fn wake_filters_pcm_and_background_before_provisional_and_committed_commands() {
-    use deskdive::models::SpeechEvent::*;
+    use lucius::models::SpeechEvent::*;
     let recorder = Recorder::listening(true);
     let io = &recorder.io;
     let control = start_control(
@@ -6116,7 +6116,7 @@ async fn wake_filters_pcm_and_background_before_provisional_and_committed_comman
 
 #[tokio::test]
 async fn dictated_text_is_sliced_only_from_committed_asr() {
-    use deskdive::models::SpeechEvent::*;
+    use lucius::models::SpeechEvent::*;
     let recorder = Recorder::listening(false);
     let control = recorder.start().await;
     recorder
@@ -6141,7 +6141,7 @@ async fn dictated_text_is_sliced_only_from_committed_asr() {
 
 #[test]
 fn heard_prefix_requires_matching_playback_evidence() {
-    use deskdive::{
+    use lucius::{
         audio::{MockAudio, PlaybackPosition, heard_prefix},
         models::{OutputId, PlaybackKey, PlaybackPrecision::*, brain::history::EpochId},
     };
@@ -6175,7 +6175,7 @@ fn heard_prefix_requires_matching_playback_evidence() {
 
 #[tokio::test]
 async fn barge_in_samples_the_active_output_before_flushing() {
-    use deskdive::{
+    use lucius::{
         audio::{MockAudio, PlaybackPosition},
         models::PlaybackPrecision::*,
     };
@@ -6187,7 +6187,7 @@ async fn barge_in_samples_the_active_output_before_flushing() {
         io.clone(),
         Some(audio.clone()),
         ModelBundle {
-            decider: Arc::new(deskdive::models::LocalDecider::default()),
+            decider: Arc::new(lucius::models::LocalDecider::default()),
             speech: io.clone(),
             brain: io.clone(),
             motor: io.clone(),
@@ -6241,7 +6241,7 @@ async fn barge_in_samples_the_active_output_before_flushing() {
 
 #[tokio::test]
 async fn streaming_previews_skip_addressability_and_only_finals_reach_the_decider() {
-    use deskdive::models::{decider::*, speech};
+    use lucius::models::{decider::*, speech};
     use tokio::{io::AsyncWriteExt, net::TcpListener};
     type Request = (Ctx, String, Vec<String>);
     struct Decisions(tokio::sync::mpsc::UnboundedSender<Request>);
@@ -6356,9 +6356,9 @@ async fn streaming_previews_skip_addressability_and_only_finals_reach_the_decide
     assert!(recent.is_empty() && rx.try_recv().is_err());
     assert_eq!(recorder.partials().last().unwrap(), "");
     assert!(recorder.cues.lock().unwrap().iter().any(|cue| matches!(&cue.kind,
-        deskdive::overlay::HudCueKind::Voice(Some(line))
-            if line.phase == deskdive::overlay::VoicePhase::Final
-            && line.label(deskdive::i18n::Locale::En).is_some_and(|s| !s.is_empty() && s.chars().count() <= 96))));
+        lucius::overlay::HudCueKind::Voice(Some(line))
+            if line.phase == lucius::overlay::VoicePhase::Final
+            && line.label(lucius::i18n::Locale::En).is_some_and(|s| !s.is_empty() && s.chars().count() <= 96))));
     io.brains.lock().unwrap()[0]
         .1
         .unbounded_send(BrainEvent::UtteranceComplete)
@@ -6391,7 +6391,7 @@ async fn streaming_previews_skip_addressability_and_only_finals_reach_the_decide
 
 #[tokio::test]
 async fn queued_speech_supersedes_a_ready_decision_but_speech_ended_preserves_it() {
-    use deskdive::models::SpeechEvent::*;
+    use lucius::models::SpeechEvent::*;
     for onset in [false, true] {
         let recorder = Recorder::listening(false);
         let control = recorder.start().await;
@@ -6414,7 +6414,7 @@ async fn queued_speech_supersedes_a_ready_decision_but_speech_ended_preserves_it
 
 #[tokio::test]
 async fn wake_disabled_interruption_preserves_only_whole_command_stop() {
-    use deskdive::models::SpeechEvent::*;
+    use lucius::models::SpeechEvent::*;
     for text in ["Stop", "Stop the video"] {
         let recorder = Recorder::listening(false);
         let control = recorder.start().await;
@@ -6446,7 +6446,7 @@ async fn wake_disabled_interruption_preserves_only_whole_command_stop() {
 
 #[tokio::test]
 async fn replaced_utterance_cannot_commit_after_a_local_command() {
-    use deskdive::models::SpeechEvent::*;
+    use lucius::models::SpeechEvent::*;
     let recorder = Recorder::listening(false);
     let control = recorder.start_with_voice_transcript().await;
     recorder.recognition.push(Ok(Partial("type stale".into())));
@@ -6474,8 +6474,8 @@ async fn replaced_utterance_cannot_commit_after_a_local_command() {
 
 #[tokio::test(start_paused = true)]
 async fn standalone_transcript_distinguishes_ignored_failed_and_retired_speech() {
-    use deskdive::models::{SpeechEvent::*, decider::*};
-    use deskdive::session_events::SessionEventStream;
+    use lucius::models::{SpeechEvent::*, decider::*};
+    use lucius::session_events::SessionEventStream;
     struct Decisions;
     impl Decider for Decisions {
         fn addressability(&self, _: Ctx, text: String) -> Decision<AddressabilityVerdict> {
@@ -6580,7 +6580,7 @@ async fn standalone_transcript_distinguishes_ignored_failed_and_retired_speech()
 
 #[tokio::test]
 async fn wake_words_with_local_decider_do_not_drop_stripped_command() {
-    use deskdive::models::{LocalDecider, SpeechEvent::*};
+    use lucius::models::{LocalDecider, SpeechEvent::*};
     let recorder = Recorder::listening(true);
     let io = &recorder.io;
     let control = start_control(
@@ -6621,10 +6621,10 @@ async fn wake_words_with_local_decider_do_not_drop_stripped_command() {
 }
 
 async fn aggregate_control(
-    lifecycle: deskdive::models::LifecycleCapabilities,
+    lifecycle: lucius::models::LifecycleCapabilities,
 ) -> (ControlHandle, tokio::net::TcpListener) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let gateway = deskdive::models::aggregate::build_with_lifecycle(
+    let gateway = lucius::models::aggregate::build_with_lifecycle(
         &ProfileConfig {
             adapter: "aggregate".into(),
             endpoint: Some(format!("ws://{}", listener.local_addr().unwrap())),
@@ -6645,7 +6645,7 @@ async fn aggregate_control(
 
 #[tokio::test]
 async fn brain_handover_keeps_the_dispatch_outcome_without_the_local_dictation() {
-    let (control, listener) = aggregate_control(deskdive::models::LifecycleCapabilities {
+    let (control, listener) = aggregate_control(lucius::models::LifecycleCapabilities {
         install_snapshot: true,
         ..Default::default()
     })
@@ -6680,8 +6680,8 @@ async fn brain_handover_keeps_the_dispatch_outcome_without_the_local_dictation()
 #[cfg(unix)]
 #[tokio::test]
 async fn unsupported_aggregate_reload_rejects_remember_before_persisting() {
-    use deskdive::{config::MemoryStore, models::LifecycleOperation};
-    const HOME: &str = "DESKDIVE_REJECT_REMEMBER_HOME";
+    use lucius::{config::MemoryStore, models::LifecycleOperation};
+    const HOME: &str = "LUCIUS_REJECT_REMEMBER_HOME";
     let Some(home) = std::env::var_os(HOME) else {
         let tmp = tempfile::tempdir().unwrap();
         let status = std::process::Command::new(std::env::current_exe().unwrap())
@@ -6700,7 +6700,7 @@ async fn unsupported_aggregate_reload_rejects_remember_before_persisting() {
     };
     assert_eq!(std::env::home_dir().unwrap().as_os_str(), home);
     let store = MemoryStore::new(
-        deskdive::config::default_config_dir().unwrap(),
+        lucius::config::default_config_dir().unwrap(),
         &config().memory.profile,
     )
     .unwrap();
@@ -6745,7 +6745,7 @@ async fn hud_editing_remember_returns_to_active_state() {
 async fn noop_overlay_does_not_change_native_or_model_authority() {
     let io = Arc::new(Harness::default());
     let control = io
-        .start_with_overlay(config(), Arc::new(deskdive::overlay::NoopOverlay::new()))
+        .start_with_overlay(config(), Arc::new(lucius::overlay::NoopOverlay::new()))
         .await;
     let direct = submit(&control, delete()).await.unwrap();
     assert!(matches!(direct, ResultMsg::AppliedUnverified { .. }));
@@ -6764,7 +6764,7 @@ async fn noop_overlay_does_not_change_native_or_model_authority() {
 
 #[tokio::test]
 async fn noop_overlay_allows_verified_followups_in_the_same_block() {
-    use deskdive::overlay::NoopOverlay;
+    use lucius::overlay::NoopOverlay;
 
     let io = Arc::new(Harness {
         timestamp_on_capture: true,
@@ -6818,7 +6818,7 @@ async fn noop_overlay_allows_verified_followups_in_the_same_block() {
 async fn noop_overlay_still_rejects_stale_observations() {
     let io = Arc::new(Harness::default());
     let control = io
-        .start_with_overlay(config(), Arc::new(deskdive::overlay::NoopOverlay::new()))
+        .start_with_overlay(config(), Arc::new(lucius::overlay::NoopOverlay::new()))
         .await;
     control.observe(Default::default()).await.unwrap();
     let old = envelope(&control.status().await.unwrap());
@@ -6861,8 +6861,8 @@ impl FocusDesktopWrapper {
 impl DesktopBackend for FocusDesktopWrapper {
     fn preflight<'a>(
         &'a self,
-        target: &'a deskdive::desktop::TargetBinding,
-    ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+        target: &'a lucius::desktop::TargetBinding,
+    ) -> BoxFuture<'a, lucius::desktop::CheckResult> {
         self.inner.preflight(target)
     }
     fn observe(&self, request: CaptureRequest) -> BoxFuture<'_, Result<Observation, DesktopError>> {
@@ -7366,7 +7366,7 @@ async fn focus_window_recaptures_when_focus_shifts_during_window_enumeration() {
 
 mod m1 {
     use super::*;
-    use deskdive::{
+    use lucius::{
         config::{ExternalSurfaceSettings, SurfaceSource},
         desktop::{CheckResult, ObservationRef, TargetBinding, WindowIdentity},
         host::{
@@ -7544,7 +7544,7 @@ mod m1 {
     #[tokio::test(start_paused = true)]
     async fn sampled_drag_binds_drop_after_pickup_frame_eviction() {
         struct LongDrag;
-        impl deskdive::models::Motor for LongDrag {
+        impl lucius::models::Motor for LongDrag {
             fn run(&self, _: Ctx, _: MotorGoal, frames: Input<Observation>) -> Output<MotorEvent> {
                 frames
                     .take(18)
@@ -8474,10 +8474,10 @@ mod m1 {
 
     #[tokio::test]
     async fn foreground_shell_refuses_each_external_surface_before_allocating_a_turn() {
-        use deskdive::daemon::{IpcResponse, ShellRequest};
+        use lucius::daemon::{IpcResponse, ShellRequest};
         for kind in [SurfaceKind::ExternalCapture, SurfaceKind::ExternalControl] {
             let mut cfg = settings();
-            cfg.prompt_target = deskdive::config::PromptTarget::AgentShell;
+            cfg.prompt_target = lucius::config::PromptTarget::AgentShell;
             cfg.shell.selected = Some("peer".into());
             cfg.shells.insert(
                 "peer".into(),
@@ -8577,7 +8577,7 @@ mod m1 {
 
     #[tokio::test]
     async fn owned_popup_uses_a_fresh_frame_and_rejects_previous_coordinates() {
-        use deskdive::host::SubmissionOutcome;
+        use lucius::host::SubmissionOutcome;
         for (spatial, wait) in [(false, false), (true, false), (false, true)] {
             let io = Arc::new(Harness::default());
             let control = start(settings(), io.clone(), &io).await;
@@ -8642,7 +8642,7 @@ mod m1 {
 
     #[tokio::test]
     async fn external_dry_run_workflow_needs_a_fresh_submission_to_actuate() {
-        use deskdive::host::SubmissionOutcome;
+        use lucius::host::SubmissionOutcome;
         let io = Arc::new(Harness::default());
         let mut cfg = settings();
         cfg.task_kind = TaskKind::Plan;
@@ -8683,7 +8683,7 @@ mod m1 {
 
     #[tokio::test]
     async fn correlated_elevation_refusal_retains_the_detail_on_lookup() {
-        use deskdive::host::{Rejection, SubmissionOutcome};
+        use lucius::host::{Rejection, SubmissionOutcome};
         let (c, d, client, _) = client(false).await;
         d.io.preflight
             .lock()
@@ -8712,7 +8712,7 @@ mod m1 {
 
     #[tokio::test]
     async fn correlated_block_keeps_unverified_steps_and_dispatches_the_tail_once() {
-        use deskdive::host::SubmissionOutcome;
+        use lucius::host::SubmissionOutcome;
 
         let io = Arc::new(Harness::default());
         let c = io.start_with_config(ControlConfig { ..settings() }).await;
@@ -8820,7 +8820,7 @@ mod m1 {
             matches!(c.request(req).await.unwrap(),ExternalReply::Result(state) if state==result)
         );
         assert!(matches!(result, RequestState::Submitted(reply)
-            if matches!(reply.outcome,deskdive::host::SubmissionOutcome::Applied{..})));
+            if matches!(reply.outcome,lucius::host::SubmissionOutcome::Applied{..})));
         assert_eq!(d.sent.lock().unwrap().len(), 1);
         assert_eq!(c.status().await.unwrap().grant_owner, None);
         let events = facts(&c).await;
@@ -9148,7 +9148,7 @@ mod m1 {
         .unwrap();
         assert!(
             matches!(result,ExternalReply::Result(RequestState::Submitted(reply))
-            if matches!(reply.outcome,deskdive::host::SubmissionOutcome::Applied{..}))
+            if matches!(reply.outcome,lucius::host::SubmissionOutcome::Applied{..}))
         );
         assert_eq!(d.releases.load(Ordering::SeqCst), 3);
         assert!(!d.pressed.load(Ordering::SeqCst));
@@ -9208,7 +9208,7 @@ mod m1 {
         assert!(io.applied.lock().unwrap().is_empty());
         let io = Arc::new(Harness::default());
         let c = io
-            .start_with_overlay(settings(), Arc::new(deskdive::overlay::NoopOverlay::new()))
+            .start_with_overlay(settings(), Arc::new(lucius::overlay::NoopOverlay::new()))
             .await;
         assert!(matches!(
             submit(&c, delete()).await.unwrap(),
@@ -9275,15 +9275,15 @@ mod m1 {
 
     #[tokio::test]
     async fn local_click_receipt_keeps_the_source_until_a_full_view_is_requested() {
-        use deskdive::host::{Assessment, Host, LocalHost, SubmissionOutcome, SubmitOptions};
-        use deskdive::models::routing::build_models;
+        use lucius::host::{Assessment, Host, LocalHost, SubmissionOutcome, SubmitOptions};
+        use lucius::models::routing::build_models;
 
         for return_observation in [false, true] {
             let desktop = Arc::new(FakeDesktop::new());
             let control = start_control(
                 settings(),
                 desktop.clone(),
-                Arc::new(deskdive::overlay::FakeOverlay::new()),
+                Arc::new(lucius::overlay::FakeOverlay::new()),
                 None,
                 build_models(&Default::default()).unwrap(),
             )
@@ -9486,7 +9486,7 @@ mod m1 {
 
     #[tokio::test(start_paused = true)]
     async fn physical_f8_overrides_hint_and_clears_once_without_revival() {
-        use deskdive::{
+        use lucius::{
             host::{CompanionSignal, PointerHint},
             models::{
                 ConnectionId,
@@ -9524,7 +9524,7 @@ mod m1 {
         .unwrap();
         tx.unbounded_send(BrainEvent::FrameDelivery {
             epoch,
-            delivery: deskdive::frame::FrameDelivery::Sent(frame.observation_id),
+            delivery: lucius::frame::FrameDelivery::Sent(frame.observation_id),
         })
         .unwrap();
         let mut receiver = c.events().await.unwrap();

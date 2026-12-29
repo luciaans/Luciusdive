@@ -1,15 +1,15 @@
 # Architecture and Extension Guide
 
-DeskDive `v0.6.0` organizes the codebase into decoupled layers with unified execution lineage, explicit capability negotiation, and strict isolation between clean observations, human supervision, and external adapters.
+Lucius `v0.6.0` organizes the codebase into decoupled layers with unified execution lineage, explicit capability negotiation, and strict isolation between clean observations, human supervision, and external adapters.
 
 ## System overview
 
 ```mermaid
 flowchart TB
   subgraph E["1. Entry Points"]
-    UI["deskdive ui\n(Wizard + 4-view TUI)"]
+    UI["lucius ui\n(Wizard + 4-view TUI)"]
     CLI["CLI commands\n(incl. events --jsonl, --json)"]
-    MCP["deskdive mcp / connect\n(Persistent client registration)"]
+    MCP["lucius mcp / connect\n(Persistent client registration)"]
     HUD["Native HUD & Tray\n(Pill, Companion, PlanPreview, AnnotationLayer)"]
   end
 
@@ -51,7 +51,7 @@ flowchart TB
 ## Core architectural boundaries
 
 1. **Entry points (`src/cli/`, `src/tui/`, `src/mcp.rs`, `src/connect/`, `src/overlay/`, `src/tray/`)**
-   All human and agent surfaces route through the same host and daemon contracts. `deskdive connect` uses a compiled host descriptor table with shared leading UTF-8 BOM handling and atomic replacement (preserving BOM bytes on edited files). `src/overlay/` separates `AnnotationLayer` (retained bounds across repaints and monitor switches, normalized rectangles, optional hover-clear, `PointerHint` rings) and independent HUD monitor selection (`[ui] hud_monitor` / `--hud-monitor`) from control authority. Guide mode renders annotations with zero desktop execution.
+   All human and agent surfaces route through the same host and daemon contracts. `lucius connect` uses a compiled host descriptor table with shared leading UTF-8 BOM handling and atomic replacement (preserving BOM bytes on edited files). `src/overlay/` separates `AnnotationLayer` (retained bounds across repaints and monitor switches, normalized rectangles, optional hover-clear, `PointerHint` rings) and independent HUD monitor selection (`[ui] hud_monitor` / `--hud-monitor`) from control authority. Guide mode renders annotations with zero desktop execution.
 
 2. **Resident daemon, external host, and idempotency (`src/daemon/`, `src/host/`)**
    `RuntimePaths` resolves once after display selection. A local X11 Owner takes a shared account lock and an exclusive server lock. All screens on that server share a listener and logs. Other sessions take the exclusive account lock. Changing `HOME` cannot create another ownership domain. IPC v2 uses a private Unix socket or a Windows named pipe restricted to the current user. `ExternalHost` separates explicit persistent client registration (`RegisterClient` / `RetireClient`) from short-lived IPC requests, coordinates `ExternalTurn` lifecycles, preserves canonical mutation idempotency (`GetResult`), exposes `HostCapabilities` (including `SurfaceCapabilities` and `semantic_only`), and issues priority scoped `Release` / `ReleaseAll` without queueing behind an active Hold.
@@ -64,10 +64,10 @@ flowchart TB
    - A Hold lasts 1 to 10,000 ms within the negotiated limit. The Owner renews a 60 ms lease every 25 ms. Cancellation, expiry and takeover start release independently of inference.
    - `Timed Action Block` accepts `1-3` steps with nondecreasing monotonic offsets and immutable expiry deadlines, re-admitting each step and discarding remaining steps without replay on expiry or cancellation.
    - `Soft Preemption` distinguishes `Superseded` (`committed_redirect`, `scene_invalidated`) from `Paused` (`PauseId` bracketing) so committed redirects keep the original task deadline without inventing a physical pause.
-   - Live effect-edge preflight checks target/hit/focus evidence right before press edges. Physical takeover (`Physical`) runs strictly during active actuation intervals (`InputUse::Actuating`), beating companion hints (`PointerHint`, `RegionPointerHint`), synthetic inputs (`Synthetic`), and external injected input (`ExternalInjected`). Emergency stop works via double Escape, HUD `Stop`, `deskdive stop`, or Unix `SIGUSR1`.
+   - Live effect-edge preflight checks target/hit/focus evidence right before press edges. Physical takeover (`Physical`) runs strictly during active actuation intervals (`InputUse::Actuating`), beating companion hints (`PointerHint`, `RegionPointerHint`), synthetic inputs (`Synthetic`), and external injected input (`ExternalInjected`). Emergency stop works via double Escape, HUD `Stop`, `lucius stop`, or Unix `SIGUSR1`.
 
 4. **Session context, five-role inference, and realtime sync (`src/context/`, `src/models/`, `src/config/`)**
-   `Owner`-managed `SessionContext` maintains typed task state, objectives, and pinned anchors outside append-only prompt epochs, projecting role-specific handovers without leaking raw rasters or adapter payloads. `Catalog` resolves `deskdive.toml` (`version = 2`) into a `RoutePlan` across bounded HTTP (with bounded temporal multi-frame bursts) and interactive WebSocket exchanges (with explicit `finish` and separate recovery limits). An optional memory-only `Ephemeral Visual History` ring (`<= 4 MiB`, `<= 5 s`, `luma` / `i420` / `off`, zeroized on revoke) supports short-horizon motion checks without disk persistence. Realtime adapters enforce `ImagePrerequisite`, recipient-specific `FrameDelivery` barriers (1 s fallback without blocking voice interruption), local-first cancellation, per-recipient adaptive pacing, verified `supports_store_false` client replay, and optional `/v1/audio/speech` `VoiceOutput`.
+   `Owner`-managed `SessionContext` maintains typed task state, objectives, and pinned anchors outside append-only prompt epochs, projecting role-specific handovers without leaking raw rasters or adapter payloads. `Catalog` resolves `lucius.toml` (`version = 2`) into a `RoutePlan` across bounded HTTP (with bounded temporal multi-frame bursts) and interactive WebSocket exchanges (with explicit `finish` and separate recovery limits). An optional memory-only `Ephemeral Visual History` ring (`<= 4 MiB`, `<= 5 s`, `luma` / `i420` / `off`, zeroized on revoke) supports short-horizon motion checks without disk persistence. Realtime adapters enforce `ImagePrerequisite`, recipient-specific `FrameDelivery` barriers (1 s fallback without blocking voice interruption), local-first cancellation, per-recipient adaptive pacing, verified `supports_store_false` client replay, and optional `/v1/audio/speech` `VoiceOutput`.
 
 5. **Surfaces, framing, semantic snapshots, and supervised helpers (`src/desktop/`, `src/surface/`, `src/subprocess/`)**
    - `ObservationIndex` and `ObservationViewport` track up to 64 pixel-free observation records and up to 16 half-open `ViewRegion` tiles with integer rounding for both pixel-center projection and half-open crop coverage, rejecting stale or expired contexts (`stale_context`, `observation_expired`, `stream_stalled`).
@@ -89,7 +89,7 @@ When the agent finishes, the Owner replaces the previous shell result and refres
 
 The HUD receives a destination selector and only its own bounded terminal replies. The optional speech line is transient. Recording that might include it must wait for the HUD to clear it. Optional Vision rows travel with their requesting client's image and never enter execution evidence.
 
-## Where to extend DeskDive
+## Where to extend Lucius
 
 | Task | Primary files |
 | --- | --- |

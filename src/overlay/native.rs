@@ -245,7 +245,7 @@ impl NativeOverlay {
         let events = Events::default();
         let sink = events.clone();
         let worker = thread::Builder::new()
-            .name("deskdive-overlay".into())
+            .name("lucius-overlay".into())
             .spawn(move || {
                 let windows = match create() {
                     Ok(w) => w,
@@ -1384,7 +1384,11 @@ impl<S: Surfaces> Hud<S> {
         let mut layout = self.layout(&scene, workspace)?;
         self.chrome.invalidate();
         let mut options = self.options.clone();
-        if layout.notice.is_some()
+        // The widget already shows the active agent and a Stop button.
+        let widget_activity = options.style == HudStyle::TrayOnly
+            && layout.notice == Some(MsgKey::ExternalWorking)
+            && std::env::var("LUCIUS_WIDGET").as_deref() == Ok("1");
+        if (layout.notice.is_some() && !widget_activity)
             || (scene.pill == PillState::Paused
                 && (self.context.pause_cause.is_some() || self.context.error_pause))
         {

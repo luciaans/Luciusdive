@@ -1,6 +1,6 @@
 # Session Events Stream (Schema `1`)
 
-DeskDive provides an optional, default-off, read-only ring buffer of structural session facts (`[session_events] enabled = true`). It lets local monitors, tests, and host tools observe execution lineage without capturing screen pixels, commands, or sensitive input.
+Lucius provides an optional, default-off, read-only ring buffer of structural session facts (`[session_events] enabled = true`). It lets local monitors, tests, and host tools observe execution lineage without capturing screen pixels, commands, or sensitive input.
 
 ## 1. Envelope and serialization
 
@@ -71,21 +71,21 @@ The event stream omits by construction:
 
 ## 5. Reading events from the CLI or IPC
 
-Enable collection in `deskdive.toml`:
+Enable collection in `lucius.toml`:
 
 ```toml
 [session_events]
 enabled = true
 ```
 
-Read a one-shot cursor batch of events from the running daemon with `deskdive events` (not a continuous live stream):
+Read a one-shot cursor batch of events from the running daemon with `lucius events` (not a continuous live stream):
 
 ```sh
 # Start from sequence 0
-deskdive events --jsonl --after 0
+lucius events --jsonl --after 0
 
 # Continue from the last seen stamp.sequence
-deskdive events --jsonl --after 42
+lucius events --jsonl --after 42
 ```
 
 Programmatic IPC v2 clients call `ExternalRequest::ReadSessionEvents { client, after }` and advance their cursor to the final event's `stamp.sequence`.

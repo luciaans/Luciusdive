@@ -10,7 +10,8 @@ use crate::{
     },
     support::{Events, Harness, envelope},
 };
-use deskdive::{
+use futures::{StreamExt, future::BoxFuture, stream::BoxStream};
+use lucius::{
     config::{AppConfig, ExternalSurfaceSettings, SurfaceSource},
     control::{
         DispatchDisposition, HeldGroup, HeldInputState, HeldInputs, HeldKeys, HoldSpec, HoldState,
@@ -33,7 +34,6 @@ use deskdive::{
         frame::FrameFormat,
     },
 };
-use futures::{StreamExt, future::BoxFuture, stream::BoxStream};
 use schedule::Burst;
 use std::{
     path::Path,
@@ -169,7 +169,7 @@ impl Desktop {
     }
     fn takeover(&self) {
         self.inputs.push(InputEvent {
-            source: deskdive::desktop::InputSource::Physical,
+            source: lucius::desktop::InputSource::Physical,
             kind: fixtures::key("a"),
             at: tokio::time::Instant::now(),
             server_time_ms: None,
@@ -545,7 +545,7 @@ async fn exercise(
                     Saturated => {
                         metrics::sync_log(log);
                         for i in 0..4096 {
-                            tracing::warn!(name:"backpressure",target:"deskdive::logging",position,index=i);
+                            tracing::warn!(name:"backpressure",target:"lucius::logging",position,index=i);
                         }
                         desktop.takeover();
                         timeout(
@@ -588,7 +588,7 @@ async fn exercise(
     }
 }
 
-fn receipt(reader: &deskdive::session_events::EventReader, fault: Fault) {
+fn receipt(reader: &lucius::session_events::EventReader, fault: Fault) {
     let records = reader.read_after(0);
     let mut admitted = Vec::new();
     let mut terminal = Vec::new();
@@ -692,7 +692,7 @@ async fn cycle(fault: Fault, position: usize, log: &Path) -> Duration {
     request.generation_id = generation;
     let stale = rig.owner.submit(request, click(1)).await.unwrap();
     assert!(
-        matches!(&stale, deskdive::control::ResultMsg::Nack { reason,current_generation,.. }
+        matches!(&stale, lucius::control::ResultMsg::Nack { reason,current_generation,.. }
             if reason=="Stale session or generation" && *current_generation==current.generation_id),
         "{stale:?}"
     );

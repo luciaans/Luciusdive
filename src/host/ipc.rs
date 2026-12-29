@@ -575,7 +575,7 @@ impl Host for IpcHost {
                     Ok(IpcResponse::Error { code, .. }) => code.as_str(),
                     _ => "unexpected_eof",
                 };
-                tracing::warn!(target: "deskdive::host", reason, "legacy_observation_fallback");
+                tracing::warn!(target: "lucius::host", reason, "legacy_observation_fallback");
                 return self.legacy_observation(request, roi).await;
             }
             match self.check_reply(reply).await? {

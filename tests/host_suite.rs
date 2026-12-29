@@ -3,7 +3,7 @@ pub mod fixtures;
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use lucius::{
     config::AppConfig,
     control::{
         Action, ActionBlock, ActionBlockStep, BlockOutcome, ClaimError, DesktopClaim, GrantOwner,
@@ -54,7 +54,7 @@ impl Fixture {
         dir: tempfile::TempDir,
         app: &AppConfig,
         io: Arc<Harness>,
-        control: deskdive::control::ControlHandle,
+        control: lucius::control::ControlHandle,
     ) -> Self {
         let server = DaemonServer::new(
             control.clone(),
@@ -68,7 +68,7 @@ impl Fixture {
         let path = dir.path().join("run/host.sock");
         #[cfg(windows)]
         let path =
-            std::path::PathBuf::from(format!(r"\\.\pipe\deskdive-test-{}", uuid::Uuid::new_v4()));
+            std::path::PathBuf::from(format!(r"\\.\pipe\lucius-test-{}", uuid::Uuid::new_v4()));
         let client = Arc::new(LocalIpcClient::new(path));
         let listener = remote.then(|| spawn_ipc_server(client.endpoint(), server.clone()).unwrap());
         let host: Box<dyn Host> = if remote {
@@ -94,7 +94,7 @@ impl Fixture {
             .unwrap()
     }
 
-    async fn submit_scroll(&self, options: SubmitOptions) -> deskdive::host::SubmitReply {
+    async fn submit_scroll(&self, options: SubmitOptions) -> lucius::host::SubmitReply {
         self.host
             .submit_with_options(
                 Some(GrantOwner::Mcp),
@@ -146,7 +146,7 @@ async fn register(host: &dyn ExternalHost) -> HostCapabilities {
 async fn observe_view(
     host: &dyn ExternalHost,
     client: ClientId,
-) -> (deskdive::host::HostObservation, ObservationViewport) {
+) -> (lucius::host::HostObservation, ObservationViewport) {
     let ExternalReply::Image {
         result: ObserveResult::Full(image),
         viewport,
@@ -172,7 +172,7 @@ async fn observe_view(
 
 #[tokio::test]
 async fn host_capabilities_negotiate_effective_operations_per_registered_client() {
-    use deskdive::surface::{GestureSet, SurfaceKind, frame::FrameFormat};
+    use lucius::surface::{GestureSet, SurfaceKind, frame::FrameFormat};
 
     for remote in [false, true] {
         let f = Fixture::start(remote, TaskKind::Run).await;
@@ -238,7 +238,7 @@ async fn host_capabilities_negotiate_effective_operations_per_registered_client(
             // A registration cannot be used with a stale endpoint nonce.
             let stale = f
                 .client
-                .request(IpcRequest::External(deskdive::daemon::ExternalIpcRequest {
+                .request(IpcRequest::External(lucius::daemon::ExternalIpcRequest {
                     nonce: uuid::Uuid::nil(),
                     request: ExternalRequest::GetResult {
                         client: caps.client_scope,
@@ -274,7 +274,7 @@ fn earlier_v2_observations_can_omit_desktop_metadata() {
 
 #[tokio::test]
 async fn ipc_status_limits_only_legacy_replies_to_six_locales() {
-    use deskdive::i18n::Locale;
+    use lucius::i18n::Locale;
 
     for (locale, legacy_tag) in [
         (Locale::En, "en"),
@@ -367,7 +367,7 @@ async fn observations_rejections_and_lifecycle_share_one_session() {
 
 #[tokio::test]
 async fn ipc_prompts_preserve_terminal_outcomes() {
-    use deskdive::control::CommandOutcome;
+    use lucius::control::CommandOutcome;
     for (mode, expected) in [
         (TaskKind::Plan, CommandOutcome::Planned),
         (TaskKind::Run, CommandOutcome::Completed),
@@ -387,7 +387,7 @@ async fn ipc_prompts_preserve_terminal_outcomes() {
 
 #[tokio::test]
 async fn ipc_prompt_preserves_applied_unverified_after_lost_capture() {
-    use deskdive::{control::CommandOutcome, models::BrainEvent};
+    use lucius::{control::CommandOutcome, models::BrainEvent};
     let f = Fixture::start(true, TaskKind::Run).await;
     let host = IpcHost::new(f.client.clone());
     let prompt = host.command(IpcRequest::Prompt {
@@ -481,7 +481,7 @@ async fn mode_ceiling_distinguishes_plan_block_failure_and_real_steps() {
 #[tokio::test]
 async fn only_current_status_falls_back_once_on_old_peer_errors() {
     use IpcRequest::{Pause, Status, StatusCurrent};
-    use deskdive::daemon::ipc::IpcWireRequest;
+    use lucius::daemon::ipc::IpcWireRequest;
     use serde_json::json;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -548,7 +548,7 @@ async fn only_current_status_falls_back_once_on_old_peer_errors() {
 #[cfg(unix)]
 #[tokio::test]
 async fn version_one_cannot_mutate_a_live_v2_session() {
-    use deskdive::daemon::ipc::IpcWireRequest;
+    use lucius::daemon::ipc::IpcWireRequest;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let f = Fixture::start(true, TaskKind::Run).await;
     let before = f.host.status().await.unwrap();
@@ -713,7 +713,7 @@ async fn concurrent_duplicate_mutations_share_one_dispatch_and_conflicts_preserv
             f.io.applied.lock().unwrap().as_slice(),
             &[(
                 viewport.source.observation_id.get(),
-                deskdive::desktop::Primitive::Text("once".into())
+                lucius::desktop::Primitive::Text("once".into())
             )]
         );
         assert_eq!(f.host.status().await.unwrap().grant_owner, None);
@@ -748,7 +748,7 @@ async fn lost_correlated_ipc_reply_is_recovered_by_get_result_without_recapture_
             Box::pin(async move {
                 let act = matches!(
                     request,
-                    IpcRequest::External(deskdive::daemon::ExternalIpcRequest {
+                    IpcRequest::External(lucius::daemon::ExternalIpcRequest {
                         request: ExternalRequest::Act { .. },
                         ..
                     })
@@ -838,7 +838,7 @@ async fn lost_correlated_ipc_reply_is_recovered_by_get_result_without_recapture_
 
 #[tokio::test]
 async fn release_all_needs_no_client_registration_and_settles_an_active_hold_early() {
-    use deskdive::{
+    use lucius::{
         control::{HeldGroup, HeldKeys, HoldSpec, start_control},
         desktop::FakeDesktop,
         models::routing::{RoutingConfig, build_models},
@@ -952,7 +952,7 @@ async fn release_all_needs_no_client_registration_and_settles_an_active_hold_ear
 #[test]
 fn acting_launch_modes_cannot_bypass_a_live_claim() {
     let dir = tempfile::tempdir().unwrap();
-    let runtime = deskdive::runtime_scope::RuntimePaths::resolve()
+    let runtime = lucius::runtime_scope::RuntimePaths::resolve()
         .unwrap()
         .root
         .clone();
@@ -967,7 +967,7 @@ fn acting_launch_modes_cannot_bypass_a_live_claim() {
         &["mcp", "--headless"],
         &["bench", "--gui", "--output", "unused"],
     ] {
-        let result = std::process::Command::new(env!("CARGO_BIN_EXE_deskdive"))
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_lucius"))
             .env("HOME", dir.path())
             .env("USERPROFILE", dir.path())
             .env_remove("DISPLAY")
@@ -988,7 +988,7 @@ fn acting_launch_modes_cannot_bypass_a_live_claim() {
             format!("version=1\n[routing]\n[control]\nexecution_mode='{mode}'\n"),
         )
         .unwrap();
-        let result = std::process::Command::new(env!("CARGO_BIN_EXE_deskdive"))
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_lucius"))
             .env("HOME", dir.path())
             .env("USERPROFILE", dir.path())
             .env_remove("DISPLAY")
@@ -1012,29 +1012,29 @@ async fn attached_clients_share_the_resident_session_even_headless() {
         process::Command,
     };
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join(".config/deskdive");
+    let root = dir.path().join(".config/lucius");
     let _claim = DesktopClaim::try_acquire(&root.join("run")).unwrap();
     let mut harness = Harness::default();
-    harness.capabilities.declared.structured_tools = deskdive::models::StructuredTools::Declared;
+    harness.capabilities.declared.structured_tools = lucius::models::StructuredTools::Declared;
     let io = Arc::new(harness);
     let server = DaemonServer::new(
         io.start().await,
         Arc::new(FakeOverlay::new()),
-        root.join("deskdive.toml"),
+        root.join("lucius.toml"),
         &AppConfig::default(),
         JsonlLedger::new(root.join("ledger")).unwrap(),
     )
     .unwrap();
     let task = spawn_ipc_server(
-        deskdive::runtime_scope::RuntimePaths::resolve()
+        lucius::runtime_scope::RuntimePaths::resolve()
             .unwrap()
             .root
-            .join("deskdive.sock"),
+            .join("lucius.sock"),
         server.clone(),
     )
     .unwrap();
     let client = |args: &[&str]| {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_deskdive"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_lucius"));
         cmd.args(args)
             .env("HOME", dir.path())
             .env_remove("DISPLAY")
@@ -1073,15 +1073,14 @@ async fn attached_clients_share_the_resident_session_even_headless() {
             Some(GrantOwner::Cli)
         );
         // Keep the real child attached beyond the one-shot IPC deadline.
-        tokio::time::sleep(deskdive::daemon::ipc::IPC_CLIENT_TIMEOUT + Duration::from_secs(1))
-            .await;
+        tokio::time::sleep(lucius::daemon::ipc::IPC_CLIENT_TIMEOUT + Duration::from_secs(1)).await;
         assert!(run.try_wait().unwrap().is_none());
         assert_eq!(io.brains.lock().unwrap().len(), 1);
         io.brains.lock().unwrap()[0]
             .1
-            .unbounded_send(deskdive::models::BrainEvent::TaskFinish(
-                deskdive::control::TaskFinish {
-                    status: deskdive::control::FinishDisposition::Completed,
+            .unbounded_send(lucius::models::BrainEvent::TaskFinish(
+                lucius::control::TaskFinish {
+                    status: lucius::control::FinishDisposition::Completed,
                     summary: "Hello".into(),
                 },
             ))
@@ -1129,7 +1128,7 @@ async fn a_generic_acknowledgement_cannot_be_reported_as_execution() {
 
 #[tokio::test]
 async fn differential_observation_compares_raw_pixels_focus_and_viewport_before_encoding() {
-    use deskdive::host::ObserveResult;
+    use lucius::host::ObserveResult;
     for remote in [false, true] {
         let f = Fixture::start(remote, TaskKind::Run).await;
         let ObserveResult::Full(mut full) = f
@@ -1203,7 +1202,7 @@ async fn differential_observation_compares_raw_pixels_focus_and_viewport_before_
 
 #[tokio::test]
 async fn only_unsupported_observe_since_falls_back_to_legacy_capture() {
-    use deskdive::host::ObserveResult;
+    use lucius::host::ObserveResult;
     use std::sync::Mutex;
     struct Legacy(&'static str, Mutex<Vec<IpcRequest>>);
     impl DaemonIpc for Legacy {
@@ -1294,7 +1293,7 @@ async fn only_unsupported_observe_since_falls_back_to_legacy_capture() {
 
 #[tokio::test]
 async fn monitor_roi_ignores_outside_pixels_but_invalidates_on_pointer_or_scale_change() {
-    use deskdive::{
+    use lucius::{
         desktop::{CaptureRequest, FakeDesktop, InputKind, MonitorInfo},
         host::ObserveResult,
     };
@@ -1376,7 +1375,7 @@ async fn retained_crop_after_downscaling_uses_the_original_region_seam() {
 
     let wire = adapter::WireAdapter::launch(Default::default(), false, false).await;
     let mut app = fixtures::app(TaskKind::Run);
-    app.surface.source = deskdive::config::SurfaceSource::External;
+    app.surface.source = lucius::config::SurfaceSource::External;
     app.surface.external = Some(wire.settings.clone());
     let io = Arc::new(Harness::default());
     let rig = Rig::start(
@@ -1540,7 +1539,7 @@ async fn derived_view_preserves_prescaled_geometry_and_rejects_foreign_or_stale_
                 observation: full.source,
                 coordinates: CoordinateSpace::ViewNormalized(view),
                 action: ExternalAction::Update(Update::Ready(Action::Move {
-                    target: deskdive::models::Target::Point(deskdive::desktop::NormPoint {
+                    target: lucius::models::Target::Point(lucius::desktop::NormPoint {
                         x: 1.0,
                         y: 1.0,
                     }),
@@ -1593,7 +1592,7 @@ async fn derived_view_preserves_prescaled_geometry_and_rejects_foreign_or_stale_
         );
         {
             let applied = f.io.applied.lock().unwrap();
-            let [(id, deskdive::desktop::Primitive::Move { point })] = applied.as_slice() else {
+            let [(id, lucius::desktop::Primitive::Move { point })] = applied.as_slice() else {
                 panic!("expected one move, got {applied:?}")
             };
             assert_eq!(*id, full.source.observation_id.get());
@@ -1679,7 +1678,7 @@ async fn derived_view_preserves_prescaled_geometry_and_rejects_foreign_or_stale_
 
 fn point_scroll() -> Update {
     Update::Ready(Action::Scroll {
-        target: deskdive::models::Target::Point(deskdive::desktop::NormPoint { x: 0.25, y: 0.5 }),
+        target: lucius::models::Target::Point(lucius::desktop::NormPoint { x: 0.25, y: 0.5 }),
         delta: 1,
     })
 }
@@ -1742,7 +1741,7 @@ async fn consecutive_client_scrolls_without_observations_never_reuse_an_old_wind
 }
 
 async fn check_deferred_scrolls(observe_between: bool) {
-    use deskdive::desktop::DesktopBackend;
+    use lucius::desktop::DesktopBackend;
     let f = Fixture::start(false, TaskKind::Run).await;
     // The automatic action makes progress, leaving its last frame in window A.
     let before = f.io.observe(Default::default()).await.unwrap();
@@ -1750,10 +1749,7 @@ async fn check_deferred_scrolls(observe_between: bool) {
     f.io.window.store(1, Ordering::Relaxed);
     assert!(matches!(
         f.submit(Update::Ready(Action::Scroll {
-            target: deskdive::models::Target::Point(deskdive::desktop::NormPoint {
-                x: 0.25,
-                y: 0.5
-            }),
+            target: lucius::models::Target::Point(lucius::desktop::NormPoint { x: 0.25, y: 0.5 }),
             delta: -1,
         }))
         .await,
@@ -1827,7 +1823,7 @@ async fn failed_post_capture_requires_a_fresh_frame_before_the_next_action() {
             matches!(
                 fourth,
                 Err(HostError::Unavailable(_))
-                    | Ok(deskdive::host::SubmitReply {
+                    | Ok(lucius::host::SubmitReply {
                         outcome: SubmissionOutcome::Rejected(_),
                         ..
                     })
@@ -2208,7 +2204,7 @@ async fn dry_run_finish_waits_for_grant_free_preview() {
 
 #[tokio::test]
 async fn paused_workflow_retains_the_aborted_receipt_unless_protected() {
-    use deskdive::desktop::semantic::SemanticCoordinator;
+    use lucius::desktop::semantic::SemanticCoordinator;
     for protected in [false, true] {
         let recorder = Arc::new(support::Recorder::default());
         let io = &recorder.io;
@@ -2232,7 +2228,7 @@ async fn paused_workflow_retains_the_aborted_receipt_unless_protected() {
             action: ActRequest {
                 observation: view.source,
                 coordinates: Default::default(),
-                action: ExternalAction::Workflow(Box::new(deskdive::control::Workflow {
+                action: ExternalAction::Workflow(Box::new(lucius::control::Workflow {
                     steps: vec![
                         ActionBlockStep::PressKey {
                             chord: vec!["Down".into()],
@@ -2299,13 +2295,13 @@ async fn paused_workflow_retains_the_aborted_receipt_unless_protected() {
 
 #[tokio::test]
 async fn default_workflow_on_both_hosts_obeys_task_kind() {
-    use deskdive::control::Workflow;
+    use lucius::control::Workflow;
     for remote in [false, true] {
         for mode in [TaskKind::Guide, TaskKind::Plan, TaskKind::Run] {
             let mut app = AppConfig::default();
             app.control.task_kind = mode;
             let io = Arc::new(Harness::default());
-            let cfg: deskdive::control::ControlConfig = (&app).into();
+            let cfg: lucius::control::ControlConfig = (&app).into();
             let control = io.start_with_config(cfg).await;
             let f = Fixture::with_control(remote, tempfile::tempdir().unwrap(), &app, io, control)
                 .await;
@@ -2425,7 +2421,7 @@ async fn automatic_post_images_cover_keyboard_and_actuating_blocks_on_both_hosts
 
 #[tokio::test]
 async fn visibility_change_invalidates_the_same_pixels_and_retained_crop() {
-    use deskdive::{
+    use lucius::{
         config::PrivacyConfig,
         control::start_control,
         desktop::{DesktopBackend, FakeDesktop},

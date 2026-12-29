@@ -230,7 +230,7 @@ async fn f13_f17_invalid_config_fails_before_startup() {
         home.configure(config);
         for args in [process::RUN, &["mcp", "--headless"][..]] {
             let mut cmd = home.logged(args);
-            cmd.arg("--config").arg(home.config.join("deskdive.toml"));
+            cmd.arg("--config").arg(home.config.join("lucius.toml"));
             let out = process::run(cmd).await;
             out.exit(3);
             assert!(
@@ -330,7 +330,7 @@ async fn f15_f17_headless_mcp_error_is_framed_and_stdout_stays_clean() {
             })
             .collect::<Vec<_>>();
         assert_eq!(replies.len(), 3);
-        assert_eq!(replies[0]["result"]["serverInfo"]["name"], "deskdive");
+        assert_eq!(replies[0]["result"]["serverInfo"]["name"], "lucius");
         #[cfg(target_os = "linux")]
         {
             assert_eq!(replies[1]["error"]["code"], -32000);
@@ -412,7 +412,7 @@ async fn f19_connect_preserves_bom_and_unmanaged_host_entries() {
             let registered = actual["mcpServers"]
                 .as_object_mut()
                 .unwrap()
-                .remove("deskdive")
+                .remove("lucius")
                 .unwrap();
             assert_eq!(registered.as_object().unwrap().len(), 2);
             assert_eq!(registered["args"], json!(["mcp"]));
@@ -456,7 +456,7 @@ async fn pty_ui_restores_terminal_and_reports_invalid_config() {
     let ui = process::terminal(home.command(&["ui"]), Some(("\x1b[?1049h", b"q"))).await;
     ui.exit(0);
     assert!(
-        ui.stderr.contains("DeskDive") && ui.stderr.contains("\x1b[?1049l"),
+        ui.stderr.contains("Lucius") && ui.stderr.contains("\x1b[?1049l"),
         "{}",
         ui.stderr
     );

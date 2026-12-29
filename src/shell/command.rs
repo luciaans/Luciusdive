@@ -22,10 +22,10 @@ use std::{
 use uuid::Uuid;
 
 const BINDING_KEYS: [&str; 4] = [
-    "DESKDIVE_IPC_ENDPOINT",
-    "DESKDIVE_IPC_INSTANCE",
-    "DESKDIVE_SHELL_RUN_ID",
-    "DESKDIVE_SHELL_SESSION_ID",
+    "LUCIUS_IPC_ENDPOINT",
+    "LUCIUS_IPC_INSTANCE",
+    "LUCIUS_SHELL_RUN_ID",
+    "LUCIUS_SHELL_SESSION_ID",
 ];
 
 impl McpBinding {
@@ -55,7 +55,7 @@ impl McpBinding {
             .map(|(name, value)| json!({"name":name, "value":value}))
             .collect();
         Ok(
-            json!({"name":"deskdive", "command":self.command()?, "args":["mcp","--attach-only"], "env":env}),
+            json!({"name":"lucius", "command":self.command()?, "args":["mcp","--attach-only"], "env":env}),
         )
     }
 
@@ -83,7 +83,7 @@ impl McpBinding {
         );
         table.insert("required", true.into());
         table.insert("startup_readiness", "connection".into());
-        Ok(format!("mcp_servers.deskdive={table}").into())
+        Ok(format!("mcp_servers.lucius={table}").into())
     }
 
     fn claude_config(&self) -> Result<PrivateConfig, ShellError> {
@@ -92,8 +92,8 @@ impl McpBinding {
             .into_iter()
             .map(|(k, v)| (k.to_owned(), v.into()))
             .collect();
-        let body = json!({"mcpServers":{"deskdive":{"command":self.command()?, "args":["mcp","--attach-only"], "env":env}}});
-        let path = env::temp_dir().join(format!("deskdive-{}.json", Uuid::new_v4()));
+        let body = json!({"mcpServers":{"lucius":{"command":self.command()?, "args":["mcp","--attach-only"], "env":env}}});
+        let path = env::temp_dir().join(format!("lucius-{}.json", Uuid::new_v4()));
         let mut file = private_fs::create_private(&path).map_err(|_| ShellAttachFailed)?;
         let guard = PrivateConfig(path);
         file.write_all(body.to_string().as_bytes())
@@ -294,13 +294,9 @@ fn codex_ambient(home: &Path, cwd: &Path, use_env_home: bool) -> Result<bool, Sh
 }
 
 fn has_registration(value: &Value) -> bool {
-    [
-        "/mcpServers/deskdive",
-        "/mcp/servers/deskdive",
-        "/mcp/deskdive",
-    ]
-    .iter()
-    .any(|key| value.pointer(key).is_some())
+    ["/mcpServers/lucius", "/mcp/servers/lucius", "/mcp/lucius"]
+        .iter()
+        .any(|key| value.pointer(key).is_some())
 }
 
 fn isolate(kind: ShellKind, home: &Path, cwd: &Path, use_env_home: bool) -> Result<(), ShellError> {
@@ -390,12 +386,12 @@ pub(super) fn prepare(
     }
     let mut env = environment(d);
     // The callback needs the Owner's session to derive the same endpoint.
-    // Without a binding no DESKDIVE_* variable may reach the agent.
+    // Without a binding no LUCIUS_* variable may reach the agent.
     if cfg!(target_os = "linux")
         && run.mcp.is_some()
-        && let Some(session) = env::var_os("DESKDIVE_SESSION")
+        && let Some(session) = env::var_os("LUCIUS_SESSION")
     {
-        env.push(("DESKDIVE_SESSION".into(), session));
+        env.push(("LUCIUS_SESSION".into(), session));
     }
     let mut args = Vec::new();
     let home = env::home_dir().ok_or(ShellAttachFailed)?;
@@ -413,7 +409,7 @@ pub(super) fn prepare(
                         .map(|(k, v)| (k.into(), v.into())),
                 );
             } else if managed {
-                args.extend(["-c".into(), "mcp_servers.deskdive.enabled=false".into()]);
+                args.extend(["-c".into(), "mcp_servers.lucius.enabled=false".into()]);
             }
             args.extend(["--skip-git-repo-check".into(), "--json".into()]);
             if let Some(handle) = &run.resume {
@@ -535,8 +531,8 @@ pub(super) fn redirect(
                 .position(|s| s == "--json")
                 .ok_or(ShellProtocolError)?;
             spec.args.splice(index..index, [
-                "-c".into(), r#"model_provider="deskdive""#.into(),
-                "-c".into(), format!(r#"model_providers.deskdive={{name="DeskDive",base_url="{base}/v1",wire_api="responses",env_key="OPENAI_API_KEY",supports_websockets=false}}"#).into(),
+                "-c".into(), r#"model_provider="lucius""#.into(),
+                "-c".into(), format!(r#"model_providers.lucius={{name="Lucius",base_url="{base}/v1",wire_api="responses",env_key="OPENAI_API_KEY",supports_websockets=false}}"#).into(),
                 "-c".into(), "features.responses_websockets=false".into(),
             ]);
         }
@@ -554,9 +550,9 @@ pub(super) fn redirect(
             set(
                 "OPENCODE_CONFIG_CONTENT",
                 json!({
-                    "model":"deskdive/relay","small_model":"deskdive/relay",
-                    "enabled_providers":["deskdive"],
-                    "provider":{"deskdive":{"npm":"@ai-sdk/openai-compatible","name":"DeskDive",
+                    "model":"lucius/relay","small_model":"lucius/relay",
+                    "enabled_providers":["lucius"],
+                    "provider":{"lucius":{"npm":"@ai-sdk/openai-compatible","name":"Lucius",
                         "options":{"baseURL":format!("{base}/v1"),"apiKey":key},
                         "models":{"relay":{"name":"Relay"}}}}
                 })
@@ -600,7 +596,7 @@ pub(super) fn check_handle(id: &str) -> Result<(), ShellError> {
 fn custom_codex_off_checks_the_child_home() {
     use crate::control::{ExecutionEpoch, ProposalOrigin, SurfaceBindingRef};
     // Keep HOME out of the project's ancestors so that scan cannot find it.
-    if env::var_os("DESKDIVE_CODEX_HOME_TEST").is_none() {
+    if env::var_os("LUCIUS_CODEX_HOME_TEST").is_none() {
         let root = tempfile::tempdir().unwrap();
         let home = root.path().join("home");
         let clean = root.path().join("clean");
@@ -610,7 +606,7 @@ fn custom_codex_off_checks_the_child_home() {
         fs::write(
             home.join(".codex/config.toml"),
             format!(
-                "[mcp_servers.deskdive]\ncommand='{}'\nargs=['mcp']\n",
+                "[mcp_servers.lucius]\ncommand='{}'\nargs=['mcp']\n",
                 exe.display()
             ),
         )
@@ -619,7 +615,7 @@ fn custom_codex_off_checks_the_child_home() {
         let result = std::process::Command::new(exe)
             .current_dir(root.path())
             .env_clear()
-            .env("DESKDIVE_CODEX_HOME_TEST", "1")
+            .env("LUCIUS_CODEX_HOME_TEST", "1")
             .env("HOME", home)
             .env("CODEX_HOME", clean)
             .args([

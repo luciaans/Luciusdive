@@ -269,7 +269,7 @@ async fn authorize(
         .await
         .map_err(unavailable)?;
     let closed = signals(bus, SESSION, "Closed").await.map_err(unavailable)?;
-    let token = || Variant::from(format!("deskdive_{}", uuid::Uuid::new_v4().simple()));
+    let token = || Variant::from(format!("lucius_{}", uuid::Uuid::new_v4().simple()));
     let options = HashMap::from([("handle_token", token()), ("session_handle_token", token())]);
     let mut created = request(bus, &mut responses, interface, "CreateSession", &options).await?;
     // The portal returns a string here, but subsequent calls require 'o'.
@@ -817,7 +817,7 @@ impl Session {
         // runtime teardown even when the caller dropped its JoinHandle.
         let producer = init.workers.token();
         std::thread::Builder::new()
-            .name("deskdive-screencast".into())
+            .name("lucius-screencast".into())
             .spawn(move || {
                 let _producer = producer;
                 let result =
@@ -1017,13 +1017,13 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         use std::sync::atomic::{AtomicBool, Ordering};
         use tokio::io::AsyncWriteExt;
-        const CHILD: &str = "DESKDIVE_TEST_PRIVATE_PORTAL";
+        const CHILD: &str = "LUCIUS_TEST_PRIVATE_PORTAL";
         if std::env::var_os(CHILD).is_none() {
             let dir = tempfile::tempdir().unwrap();
             for (name, script) in [
                 (
                     "gst-inspect-1.0",
-                    r#"case "$1:$DESKDIVE_TEST_PRIVATE_PORTAL" in
+                    r#"case "$1:$LUCIUS_TEST_PRIVATE_PORTAL" in
     pipewiresrc:*) echo keepalive-time ;;
     appsink:raw|appsink:caps|appsink:error) echo wait-on-eos ;;
     *) exit 255 ;;
@@ -1047,7 +1047,7 @@ esac"#,
             std::fs::write(
                 &config,
                 format!(r#"<busconfig>
-                    <type>session</type><listen>unix:abstract=deskdive-{}</listen><auth>EXTERNAL</auth>
+                    <type>session</type><listen>unix:abstract=lucius-{}</listen><auth>EXTERNAL</auth>
                     <policy context="default">
                         <allow send_destination="*"/><allow receive_sender="*"/>
                         <allow own="org.freedesktop.portal.Desktop"/>
@@ -1087,7 +1087,7 @@ esac"#,
                         "-q",
                     ])
                     .env(CHILD, scenario)
-                    .env("DESKDIVE_TEST_DECODER", &helper)
+                    .env("LUCIUS_TEST_DECODER", &helper)
                     .env("HOME", dir.path().join(scenario))
                     .env("PATH", format!("{}:/usr/bin:/bin", dir.path().display()))
                     .env(
@@ -1122,7 +1122,7 @@ esac"#,
         let raw = matches!(scenario.as_str(), "raw" | "caps" | "error");
         if raw {
             raw::HELPER_EXE
-                .set(std::env::var_os("DESKDIVE_TEST_DECODER").unwrap().into())
+                .set(std::env::var_os("LUCIUS_TEST_DECODER").unwrap().into())
                 .unwrap();
         }
         let kde = scenario.starts_with("kde-");

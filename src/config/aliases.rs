@@ -45,6 +45,7 @@ struct Settings {
 enum AliasAction {
     LaunchApp(AppAliasId),
     FocusWindow(AppAliasId),
+    CloseApp(String),
     OpenUrl(#[serde(deserialize_with = "http_url", serialize_with = "serialize_url")] Url),
     #[serde(rename = "action")]
     ExistingInstant(InstantAlias),
@@ -188,6 +189,13 @@ impl TryFrom<Settings> for Aliases {
             {
                 return Err("Unknown application alias");
             }
+            if let AliasAction::CloseApp(target) = &action
+                && (target.trim().is_empty()
+                    || target.chars().count() > 80
+                    || target.contains(char::is_control))
+            {
+                return Err("Invalid close_app target");
+            }
             if reserved(&key) || aliases.phrases.insert(key, action).is_some() {
                 return Err("Reserved or duplicate alias phrase");
             }
@@ -269,6 +277,9 @@ impl Aliases {
                     }
                     semantic("focus_window", window.id.clone(), "Window focused")
                 }
+            }
+            AliasAction::CloseApp(target) => {
+                semantic("close_app", target.trim().to_owned(), "Application closed")
             }
             AliasAction::OpenUrl(url) => semantic("open_url", url.to_string(), "Open URL"),
             AliasAction::ExistingInstant(instant) => match instant {

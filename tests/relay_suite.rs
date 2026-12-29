@@ -1,6 +1,6 @@
 //! Exercise the real Owner, contained stdio launcher, relay and HTTP client.
 //! A private script represents each CLI. Both HTTP peers stay on loopback.
-use deskdive::{
+use lucius::{
     config::{AppConfig, EnvFileStore, ProviderConfig, ShellProfile},
     models::WireProtocol::{self, *},
 };
@@ -15,7 +15,7 @@ fn app(kind: &str, protocol: WireProtocol, endpoint: String) -> AppConfig {
     .unwrap();
     app.shells.insert("peer".into(), profile);
     app.shell.selected = Some("peer".into());
-    app.routing.prompt_target = deskdive::config::PromptTarget::AgentShell;
+    app.routing.prompt_target = lucius::config::PromptTarget::AgentShell;
     app.providers.insert(
         "local".into(),
         ProviderConfig {
@@ -82,7 +82,7 @@ fn every_shell_protocol_and_dialect_pair_is_admitted_before_lookup() {
             };
             if expected.is_some() {
                 app.providers.get_mut("local").unwrap().api_key_env =
-                    Some("DESKDIVE_MISSING_TEST".into());
+                    Some("LUCIUS_MISSING_TEST".into());
             }
             let admitted = app.shells["peer"].validate_route(&app, &store);
             assert_eq!(
@@ -99,7 +99,7 @@ fn every_shell_protocol_and_dialect_pair_is_admitted_before_lookup() {
 #[cfg(target_os = "linux")]
 mod loopback {
     use super::*;
-    use deskdive::{
+    use lucius::{
         control::{ControlHandle, ControlRuntime},
         daemon::{IpcResponse, ShellRequest},
         desktop::FakeDesktop,
@@ -126,7 +126,7 @@ mod loopback {
     use uuid::Uuid;
 
     fn isolated(test: &str) -> bool {
-        if std::env::var_os("DESKDIVE_RELAY_TEST").is_some() {
+        if std::env::var_os("LUCIUS_RELAY_TEST").is_some() {
             return true;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -134,7 +134,7 @@ mod loopback {
         let output = Command::new(std::env::current_exe().unwrap())
             .env_clear()
             .current_dir(root)
-            .env("DESKDIVE_RELAY_TEST", "1")
+            .env("LUCIUS_RELAY_TEST", "1")
             .env("RELAY_UPSTREAM_KEY", "fixture-upstream")
             .env("HOME", root)
             .env("TMPDIR", root)
@@ -169,7 +169,7 @@ assert "ANTHROPIC_AUTH_TOKEN" not in env and "GOOGLE_API_KEY" not in env
 assert Path(env["HOME"])!=Path.cwd()
 if kind=="codex":
     key=env["OPENAI_API_KEY"]
-    config=next(a for a in sys.argv if a.startswith("model_providers.deskdive="))
+    config=next(a for a in sys.argv if a.startswith("model_providers.lucius="))
     assert 'wire_api="responses"' in config and "supports_websockets=false" in config
     assert "--skip-git-repo-check" in sys.argv and env["CODEX_HOME"]==env["HOME"]
     base=config.split('base_url="')[1].split('/v1"')[0]
@@ -178,7 +178,7 @@ elif kind=="claude":
     base=env["ANTHROPIC_BASE_URL"]
     assert "--strict-mcp-config" in sys.argv and env["CLAUDE_CONFIG_DIR"]==env["HOME"]
 elif kind=="opencode":
-    p=json.loads(env["OPENCODE_CONFIG_CONTENT"])["provider"]["deskdive"]["options"]
+    p=json.loads(env["OPENCODE_CONFIG_CONTENT"])["provider"]["lucius"]["options"]
     key=p["apiKey"]
     base=p["baseURL"].removesuffix("/v1")
     assert env["XDG_CONFIG_HOME"].startswith(env["HOME"]+"/")

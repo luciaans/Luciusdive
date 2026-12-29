@@ -204,7 +204,7 @@ impl Owner {
         // The bounded visitor has twelve scalar slots. Keep the optional
         // pause bracket correlated by the same session and retired epoch.
         let held_after_known = self.held.known_count();
-        tracing::debug!(name: "takeover_settled", target: "deskdive::control",
+        tracing::debug!(name: "takeover_settled", target: "lucius::control",
             session_tag, epoch, backend, source, input_class = t.input_class,
             active_control = t.active_control,
             threshold_exceeded = t.input_class == "motion",
@@ -219,7 +219,7 @@ impl Owner {
             held_after: held_after_known,
         });
         if let Some(pause) = self.pause {
-            tracing::debug!(target: "deskdive::control", session_tag, epoch, pause = pause.0, "takeover_pause");
+            tracing::debug!(target: "lucius::control", session_tag, epoch, pause = pause.0, "takeover_pause");
         }
     }
 

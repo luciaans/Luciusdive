@@ -4,7 +4,8 @@ mod grounder;
 
 use std::{process::Command, time::Duration};
 
-use deskdive::{
+use futures::{StreamExt, TryStreamExt, stream};
+use lucius::{
     control::{Action, ResultMsg, Timings, Update},
     desktop::Receipt,
     models::{
@@ -12,7 +13,6 @@ use deskdive::{
         routing::{RoutingConfig, build_models},
     },
 };
-use futures::{StreamExt, TryStreamExt, stream};
 use tokio::time::Instant;
 
 fn context() -> Ctx {
@@ -202,8 +202,8 @@ async fn gemini_live_text_and_spoken_turns() {
 #[tokio::test]
 async fn explicit_live_interruption_preempts_echo_and_same_packet_tool_calls() {
     use base64::{Engine, engine::general_purpose::STANDARD};
-    use deskdive::models::{ProfileConfig, brain};
     use futures::SinkExt;
+    use lucius::models::{ProfileConfig, brain};
     use serde_json::{Value, json};
     use tokio::{net::TcpListener, time::timeout};
     use tokio_tungstenite::{accept_async, tungstenite::Message};

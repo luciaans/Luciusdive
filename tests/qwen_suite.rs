@@ -2,7 +2,11 @@
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use futures::{
+    SinkExt, StreamExt,
+    channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded},
+};
+use lucius::{
     control::{Action, BlockOutcome, PointingCue, ResultMsg, TaskKind, Update},
     desktop::{NormPoint, Observation, Rect},
     frame::FrameDelivery,
@@ -10,10 +14,6 @@ use deskdive::{
         Brain, BrainEvent, BrainInput, BudgetGuard, Ctx, ModelError, ProfileConfig,
         brain::{self, EpochRotation, PromptEpoch, history::EpochRotationReason},
     },
-};
-use futures::{
-    SinkExt, StreamExt,
-    channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded},
 };
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
@@ -96,7 +96,7 @@ fn profile(listener: &TcpListener) -> ProfileConfig {
 struct Client {
     brain: Arc<dyn Brain>,
     input: UnboundedSender<BrainInput>,
-    events: UnboundedReceiver<Result<BrainEvent, deskdive::models::ModelError>>,
+    events: UnboundedReceiver<Result<BrainEvent, lucius::models::ModelError>>,
 }
 impl Client {
     fn open(listener: &TcpListener, mode: TaskKind) -> Self {
@@ -323,7 +323,7 @@ async fn dashscope_waits_for_microphone_and_commits_only_sent_images() {
 
 #[tokio::test]
 async fn negotiated_image_prerequisites_never_invent_microphone_packets() {
-    use deskdive::models::ImagePrerequisite;
+    use lucius::models::ImagePrerequisite;
 
     for (prerequisite, declaration) in [
         (ImagePrerequisite::None, "none"),
@@ -530,7 +530,7 @@ async fn task_seam_qwen_serializes_creates_even_without_client_cancellation() {
 
 #[tokio::test]
 async fn tool_response_completion_cannot_retire_the_follow_up_and_retirement_forgets_memory() {
-    use deskdive::{
+    use lucius::{
         config::EpochSnapshot,
         models::brain::history::{AnchorKind, PinnedAnchors},
     };
@@ -1279,7 +1279,7 @@ async fn incompatible_turn_detection_is_a_protocol_error() {
         .await;
         assert!(matches!(
             client.events.next().await,
-            Some(Err(deskdive::models::ModelError::Protocol(_)))
+            Some(Err(lucius::models::ModelError::Protocol(_)))
         ));
     }
 }
@@ -1388,7 +1388,7 @@ async fn budget_rotation_keeps_completed_text_and_tool_outcomes_only() {
 
 #[tokio::test]
 async fn dashscope_text_turn_sends_the_screen_before_each_response() {
-    use deskdive::{control::Evidence, models::Verdict};
+    use lucius::{control::Evidence, models::Verdict};
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut client = Client::open(&listener, TaskKind::Run);
@@ -1482,7 +1482,7 @@ async fn dashscope_text_turn_sends_the_screen_before_each_response() {
 
 #[tokio::test]
 async fn owner_rebinds_the_warm_response_and_retires_the_old_desktop_job() {
-    use deskdive::{
+    use lucius::{
         control::{SessionState, start_control},
         models::{ModelBundle, ModelCapabilities, speech},
     };
@@ -1495,7 +1495,7 @@ async fn owner_rebinds_the_warm_response_and_retires_the_old_desktop_job() {
         io.clone(),
         Some(io.clone()),
         ModelBundle {
-            decider: Arc::new(deskdive::models::LocalDecider::default()),
+            decider: Arc::new(lucius::models::LocalDecider::default()),
             brain,
             speech: speech::build(
                 &ProfileConfig {
@@ -1597,7 +1597,7 @@ async fn owner_rebinds_the_warm_response_and_retires_the_old_desktop_job() {
 
 #[tokio::test]
 async fn barge_in_retires_the_click_continuation_even_if_speech_stops_later() {
-    use deskdive::{control::Evidence, models::Verdict};
+    use lucius::{control::Evidence, models::Verdict};
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut client = Client::open(&listener, TaskKind::Run);

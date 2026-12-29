@@ -1,8 +1,8 @@
-use deskdive::control::RefusalCode;
-use deskdive::desktop::{
+use lucius::control::RefusalCode;
+use lucius::desktop::{
     CheckResult, DesktopError, InputSource, MouseButton, Rect, TextEntryEvidence,
 };
-use deskdive::subprocess;
+use lucius::subprocess;
 #[path = "../src/desktop/macos/ax_worker.rs"]
 mod ax_worker;
 #[path = "control_support.rs"]
@@ -204,7 +204,7 @@ mod filter;
 
 #[test]
 fn resident_observation_requires_an_explicit_nonzero_timeout() {
-    use deskdive::config::AppConfig;
+    use lucius::config::AppConfig;
     for (settings, expected) in [
         ("", 0),
         ("[screenshots]", 0),
@@ -288,7 +288,7 @@ fn resident_read_fences_freshness_and_never_falls_through_on_error() {
 #[cfg(target_os = "macos")]
 #[test]
 fn scripted_resident_stream_freshness_user_stop_and_callback_drain() {
-    #[link(name = "deskdive_capture_fixture", kind = "static")]
+    #[link(name = "lucius_capture_fixture", kind = "static")]
     unsafe extern "C" {
         fn dd_test_observation_stream() -> i32;
     }
@@ -319,8 +319,8 @@ fn unqualified_webview_preview_and_interactive_menu_or_dialog_block_the_anchor()
         ("WKWebView", "Drag Preview", own + 1, 7),
         ("WKWebView", "Menu", own + 1, 8),
         ("WKWebView", "Dialog", own + 1, 9),
-        ("DeskDive", "Menu", own, 8),
-        ("DeskDive", "Dialog", own, 9),
+        ("Lucius", "Menu", own, 8),
+        ("Lucius", "Dialog", own, 9),
     ] {
         assert!(!filter::is_cursor(25, 25, Some(owner), Some(title)));
         assert!(!filter::is_canvas(id, pid, 7));
@@ -610,12 +610,12 @@ fn damage_across_displays_maps_both_source_and_destination() {
 mod tray_macos;
 
 #[cfg(not(target_os = "macos"))]
-use deskdive::overlay;
+use lucius::overlay;
 
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn status_item_keeps_distinct_recording_tags_when_the_menu_refreshes() {
-    use deskdive::{
+    use lucius::{
         i18n::{I18nCatalog, Locale, MsgKey},
         recording::RecordingState,
     };
@@ -742,7 +742,7 @@ fn protected_key_down_guards_text_and_cmd_v_without_blocking_releases_or_control
 
 #[tokio::test]
 async fn tab_then_paste_and_successive_printable_keys_probe_the_current_focus() {
-    use deskdive::desktop::{DesktopBackend, FakeDesktop, Primitive};
+    use lucius::desktop::{DesktopBackend, FakeDesktop, Primitive};
 
     for sequence in [["Tab", "Meta", "v"], ["a", "Tab", "b"]] {
         let desktop = FakeDesktop::new();
@@ -786,7 +786,7 @@ async fn tab_then_paste_and_successive_printable_keys_probe_the_current_focus() 
 
 #[tokio::test]
 async fn interrupting_a_blocked_paste_probe_releases_on_the_same_loop_before_100_ms() {
-    use deskdive::desktop::{DesktopBackend, FakeDesktop, MouseButton, Primitive};
+    use lucius::desktop::{DesktopBackend, FakeDesktop, MouseButton, Primitive};
     use std::{
         sync::mpsc,
         time::{Duration, Instant},
@@ -1163,7 +1163,7 @@ fn input_view_and_fixture_use_the_correct_rect_dispatch_for_each_apple_abi() {
 // additionally use the actual MacDesktop, AX acquisition and Quartz event taps.
 #[test]
 fn quartz_ledger_retains_press_time_codes_and_failed_modifier_ups() {
-    use deskdive::desktop::PressedKeys;
+    use lucius::desktop::PressedKeys;
 
     // Include the native modifier mask in the saved stroke, just as Quartz does.
     let shift = (56_u16, 0x0002_0000_u64);
@@ -1220,7 +1220,7 @@ fn quartz_ledger_retains_press_time_codes_and_failed_modifier_ups() {
 
 #[test]
 fn quartz_physical_f8_latch_survives_injected_edges_and_autorepeat() {
-    use deskdive::desktop::{F8Edge, InputEvent, InputKind, PhysicalF8};
+    use lucius::desktop::{F8Edge, InputEvent, InputKind, PhysicalF8};
 
     let mut latch = PhysicalF8::default();
     let mut edge = |pid, data, pressed, repeat| {
@@ -1309,7 +1309,8 @@ async fn dual_no_value_allows_entry_until_the_target_changes_or_becomes_unsafe()
 
 mod entry_policy {
     use super::{TextEntryEvidence, protected, support};
-    use deskdive::{
+    use futures::{future::BoxFuture, stream::BoxStream};
+    use lucius::{
         control::{
             Action, ControlConfig, ControlHandle, HeldInputs, ResultMsg, SessionState, Update,
             start_control,
@@ -1318,7 +1319,6 @@ mod entry_policy {
         models::{ModelBundle, NoopDecider},
         overlay::NoopOverlay,
     };
-    use futures::{future::BoxFuture, stream::BoxStream};
     use std::sync::{Arc, Mutex, atomic::Ordering};
     use tokio_util::sync::CancellationToken;
 
@@ -1420,7 +1420,7 @@ mod entry_policy {
 
     #[tokio::test(start_paused = true)]
     async fn quartz_slow_motion_counts_net_backing_pixels_at_both_scales() {
-        use deskdive::control::PauseCause;
+        use lucius::control::PauseCause;
         use std::time::Duration;
         use tokio::time::Instant;
 
@@ -1930,7 +1930,7 @@ fn exclusion_proof_uses_all_native_windows_and_full_source_before_publication() 
 
 #[test]
 fn mixed_dpi_sources_and_application_ids_preserve_exclusion_boundaries() {
-    use deskdive::desktop::{AppCoverage, CheckResult, CoordinateMapper, MonitorInfo, semantic};
+    use lucius::desktop::{AppCoverage, CheckResult, CoordinateMapper, MonitorInfo, semantic};
     let monitors = vec![
         MonitorInfo {
             id: "retina".into(),
@@ -1981,8 +1981,8 @@ fn mixed_dpi_sources_and_application_ids_preserve_exclusion_boundaries() {
 
 #[tokio::test]
 async fn foreground_overlap_and_password_manager_coverage_use_the_selected_display() {
-    use deskdive::config::{BoundariesConfig, PrivacyConfig};
-    use deskdive::desktop::{
+    use lucius::config::{BoundariesConfig, PrivacyConfig};
+    use lucius::desktop::{
         CaptureRequest, DesktopBackend, FakeDesktop, MonitorInfo, VisibleWindow, WindowInfo,
     };
     let left = r(-100, 0, 100, 60);
@@ -2147,7 +2147,8 @@ mod native_runtime {
         },
         event_source::{CGEventSource, CGEventSourceStateID as Source},
     };
-    use deskdive::{
+    use futures::{StreamExt, stream::BoxStream};
+    use lucius::{
         control::{
             Action, HeldGroup, HeldInput, HeldKeys, Modifier, PauseCause, SessionState, Update,
             start_control,
@@ -2162,7 +2163,6 @@ mod native_runtime {
         overlay::NoopOverlay,
         subprocess::STATELESS_TIMEOUT,
     };
-    use futures::{StreamExt, stream::BoxStream};
     use std::{
         ffi::c_void,
         fs,
@@ -2180,7 +2180,7 @@ mod native_runtime {
     };
     use tokio::time::{Instant, sleep, timeout};
 
-    const BUNDLE_ID: &str = "com.deskdive.w38.fixture";
+    const BUNDLE_ID: &str = "com.lucius.w38.fixture";
     const LIMITS: SnapshotLimits = SnapshotLimits {
         nodes: 64,
         depth: 8,
@@ -2978,7 +2978,7 @@ int main(int argc, const char **argv) {
                     .apply(frame.observation_id, primitive, Default::default())
                     .await,
                 Err(DesktopError::Preflight(
-                    deskdive::control::RefusalCode::ProtectedEntry
+                    lucius::control::RefusalCode::ProtectedEntry
                 ))
             ));
             assert!(desktop.held_inputs().unwrap().clear());
@@ -3004,7 +3004,7 @@ int main(int argc, const char **argv) {
     #[tokio::test]
     #[ignore = "Stage 9: Aqua, Screen Recording and AX; exercises every attached display"]
     async fn native_app_exclusion_rejects_untitled_and_unidentified_windows() {
-        use deskdive::config::{ControlSettings, DefaultCaptureSource};
+        use lucius::config::{ControlSettings, DefaultCaptureSource};
         let fixture = Fixture::new();
         let full = MacDesktop::with_settings(&ControlSettings {
             default_capture_source: DefaultCaptureSource::FullDesktop,
@@ -3063,7 +3063,7 @@ int main(int argc, const char **argv) {
             assert_eq!(sample.window.id, window.id);
             assert_eq!(sample.window, identity);
             assert!(!sample.nodes.is_empty());
-            let unrelated = ["com.deskdive.w38.absent".into()];
+            let unrelated = ["com.lucius.w38.absent".into()];
             assert_eq!(
                 ax.snapshot(binding, 1, &unrelated, LIMITS)
                     .await
@@ -3111,7 +3111,7 @@ int main(int argc, const char **argv) {
                 // Other unidentified system windows can independently make a
                 // source uncertain. Compare with a nonmatching exclusion policy.
                 let baseline =
-                    desktop().app_coverage(other.bounds, &["com.deskdive.w38.absent".into()]);
+                    desktop().app_coverage(other.bounds, &["com.lucius.w38.absent".into()]);
                 assert_ne!(baseline, AppCoverage::Excluded);
                 assert_eq!(excluded.app_coverage(other.bounds, &apps), baseline);
                 match baseline {
@@ -3139,7 +3139,7 @@ int main(int argc, const char **argv) {
                 .await,
             Err(DesktopError::Unavailable(_))
         ));
-        let apps = ["com.deskdive.w38.absent".into()];
+        let apps = ["com.lucius.w38.absent".into()];
         assert_eq!(native.app_coverage(frame.bounds, &[]), AppCoverage::Covered);
         native.configure_exclusions(&apps).unwrap();
         assert_eq!(
@@ -3430,14 +3430,14 @@ int main(int argc, const char **argv) {
     #[test]
     #[ignore = "Stage 9: Aqua, real AX calls and permanently blocked native workers in a child"]
     fn native_ax_permanent_hang_containment() {
-        const CHILD: &str = "DESKDIVE_W38_AX_HANG_WINDOW";
+        const CHILD: &str = "LUCIUS_W38_AX_HANG_WINDOW";
         if let Ok(id) = std::env::var(CHILD) {
-            let display = std::env::var("DESKDIVE_W38_AX_HANG_DISPLAY").unwrap();
-            let pid = std::env::var("DESKDIVE_W38_AX_HANG_PID")
+            let display = std::env::var("LUCIUS_W38_AX_HANG_DISPLAY").unwrap();
+            let pid = std::env::var("LUCIUS_W38_AX_HANG_PID")
                 .unwrap()
                 .parse()
                 .unwrap();
-            let proof = std::env::var_os("DESKDIVE_W38_AX_HANG_PROOF").unwrap();
+            let proof = std::env::var_os("LUCIUS_W38_AX_HANG_PROOF").unwrap();
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -3459,12 +3459,9 @@ int main(int argc, const char **argv) {
                     "--test-threads=1",
                 ])
                 .env(CHILD, &window.id)
-                .env("DESKDIVE_W38_AX_HANG_DISPLAY", &window.display)
-                .env(
-                    "DESKDIVE_W38_AX_HANG_PID",
-                    window.process.0.id().to_string(),
-                )
-                .env("DESKDIVE_W38_AX_HANG_PROOF", &proof)
+                .env("LUCIUS_W38_AX_HANG_DISPLAY", &window.display)
+                .env("LUCIUS_W38_AX_HANG_PID", window.process.0.id().to_string())
+                .env("LUCIUS_W38_AX_HANG_PROOF", &proof)
                 .spawn()
                 .unwrap(),
         );
@@ -3537,7 +3534,7 @@ int main(int argc, const char **argv) {
         assert!(elapsed <= bound, "{sample}: {elapsed:?} > {bound:?}");
     }
 
-    async fn native_control(desktop: Arc<MacDesktop>) -> deskdive::control::ControlHandle {
+    async fn native_control(desktop: Arc<MacDesktop>) -> lucius::control::ControlHandle {
         let io = Arc::new(support::Harness::default());
         start_control(
             support::config(),
@@ -3560,7 +3557,7 @@ int main(int argc, const char **argv) {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     #[ignore = "requires isolated Aqua with two visible documents, Screen Recording, Accessibility and Input Monitoring"]
     async fn native_first_click_requires_a_fresh_observation_before_another_down() {
-        use deskdive::{control::ResultMsg, models::Target};
+        use lucius::{control::ResultMsg, models::Target};
         let fixture = Fixture::new();
         let desktop = Arc::new(desktop());
         let _cleanup = ReleaseInputs(desktop.as_ref().clone());
@@ -3745,12 +3742,12 @@ int main(int argc, const char **argv) {
     #[ignore = "Stage 9: build the stripped release binary with cargo build --locked --release"]
     fn native_stripped_binary_baseline() {
         native_release_profile_preserves_the_stripped_footprint_contract();
-        let binary = Path::new(env!("CARGO_BIN_EXE_deskdive"))
+        let binary = Path::new(env!("CARGO_BIN_EXE_lucius"))
             .parent()
             .unwrap()
             .parent()
             .unwrap()
-            .join("release/deskdive");
+            .join("release/lucius");
         let mut file =
             fs::File::open(&binary).expect("build the native release binary before measuring");
         let mut magic = [0; 4];
@@ -3772,7 +3769,7 @@ int main(int argc, const char **argv) {
         };
         let attribution = bytes > 22 * MIB || baseline.is_some_and(|b| bytes > b + 2 * MIB);
         eprintln!(
-            "macOS {} stripped DeskDive: {bytes} B ({:.3} MiB); attribution review required={attribution}",
+            "macOS {} stripped Lucius: {bytes} B ({:.3} MiB); attribution review required={attribution}",
             std::env::consts::ARCH,
             bytes as f64 / MIB as f64
         );

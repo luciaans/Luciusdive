@@ -70,7 +70,7 @@ impl RuntimePaths {
         PATHS
             .get_or_init(|| {
                 let home = private_fs::account_home()?;
-                let root = home.join(".config").join("deskdive").join("run");
+                let root = home.join(".config").join("lucius").join("run");
                 Ok(Self::for_root(root, RuntimeScope::current()))
             })
             .as_ref()
@@ -85,7 +85,7 @@ impl RuntimePaths {
             RuntimeScope::X11 { display, .. } => root.join(format!("x11-{display}")),
         };
         #[cfg(unix)]
-        let endpoint = crate::daemon::ipc::resolve_endpoint(scoped.join("deskdive.sock"));
+        let endpoint = crate::daemon::ipc::resolve_endpoint(scoped.join("lucius.sock"));
         #[cfg(windows)]
         let endpoint = crate::daemon::default_ipc_endpoint();
         Self {
@@ -108,7 +108,7 @@ mod tests {
             paths.root,
             private_fs::account_home()
                 .unwrap()
-                .join(".config/deskdive/run")
+                .join(".config/lucius/run")
         );
     }
 

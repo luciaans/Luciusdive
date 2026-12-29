@@ -1,6 +1,6 @@
-# DeskDive configuration schema v2.
-# Run with: deskdive run --config deskdive.example.toml
-# Keep credentials in your environment or ~/.config/deskdive/env.
+# Lucius configuration schema v2.
+# Run with: lucius run --config lucius.example.toml
+# Keep credentials in your environment or ~/.config/lucius/env.
 # The selected brain receives commands and screen captures.
 version = 2
 

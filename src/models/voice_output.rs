@@ -961,7 +961,7 @@ mod tests {
                 .unwrap()
                 .unwrap()
                 .expose(),
-            "deskdive"
+            "lucius"
         );
         settings.enabled = false;
         assert!(resolve_api_key(&settings, &store).unwrap().is_none());

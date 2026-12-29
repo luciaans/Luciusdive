@@ -2,7 +2,8 @@
 //! The Vision framework call itself requires a macOS build.
 #![cfg(unix)]
 
-use deskdive::{
+use futures::future::BoxFuture;
+use lucius::{
     control::{ControlConfig, EntryEvidenceRef, start_control},
     desktop::{
         self, DesktopError, EntryEvidence, EntryReason, EntrySource, EntryState, FakeDesktop,
@@ -17,7 +18,6 @@ use deskdive::{
     overlay::FakeOverlay,
     surface::{self, SurfaceBindingRef, SurfaceKind},
 };
-use futures::future::BoxFuture;
 use serde_json::json;
 use std::{sync::Arc, time::Duration};
 use tokio::{sync::RwLock, time::Instant};
@@ -315,7 +315,7 @@ async fn wrong_scope_exclusion_retirement_or_unrelated_pixels_fail_closed() {
 
 #[tokio::test]
 async fn changing_password_manager_protection_retires_crops_and_ocr_without_exclusions() {
-    use deskdive::{config::BoundariesConfig, desktop::DesktopBackend};
+    use lucius::{config::BoundariesConfig, desktop::DesktopBackend};
     let f = Fixture::new().await;
     let client = f.caps.client_scope;
     f.desktop.configure_boundaries(&BoundariesConfig {
@@ -531,8 +531,8 @@ async fn supervisor_reaps_crash_timeout_and_cancelled_helper_before_handoff() {
 #[tokio::test]
 #[ignore = "requires the integrated macOS Vision helper on macOS"]
 async fn same_binary_vision_worker_accepts_a_clean_jpeg_in_budget() {
-    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_deskdive"));
-    command.arg("--deskdive-vision-helper");
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_lucius"));
+    command.arg("--lucius-vision-helper");
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
         .encode_image(&image::RgbImage::new(640, 480))

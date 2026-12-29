@@ -13,7 +13,7 @@ fn hud_keyboard_uses_the_selected_config_and_fails_closed() {
         let mut config = tempfile::NamedTempFile::new().unwrap();
         config.write_all(settings.as_bytes()).unwrap();
         keyboard::configured([
-            std::ffi::OsStr::new("deskdive"),
+            std::ffi::OsStr::new("lucius"),
             std::ffi::OsStr::new("run"),
             std::ffi::OsStr::new("--config"),
             config.path().as_os_str(),
@@ -250,7 +250,7 @@ fn missing_layer_shell_reports_the_compositor_limitation() {
 
 #[test]
 fn display_only_hud_sleeps_until_woken() -> ResultOf<()> {
-    if std::env::var_os("DESKDIVE_TEST_WAYLAND").is_none() {
+    if std::env::var_os("LUCIUS_TEST_WAYLAND").is_none() {
         return Ok(());
     }
     assert_eq!(has_layer_shell(), Some(true));
@@ -278,7 +278,7 @@ fn display_only_hud_sleeps_until_woken() -> ResultOf<()> {
 #[tokio::test]
 async fn niri_keeps_the_hud_and_observation_on_the_same_output() -> ResultOf<()> {
     use crate::desktop::{CaptureRequest, DesktopBackend, wayland::WaylandDesktop};
-    let Ok(title) = std::env::var("DESKDIVE_TEST_NIRI_TITLE") else {
+    let Ok(title) = std::env::var("LUCIUS_TEST_NIRI_TITLE") else {
         return Ok(());
     };
     let desktop = WaylandDesktop::new().map_err(backend)?;
@@ -330,7 +330,7 @@ async fn niri_keeps_the_hud_and_observation_on_the_same_output() -> ResultOf<()>
 
 #[test]
 fn retained_canvas_survives_scale_only_redraw() -> ResultOf<()> {
-    if std::env::var_os("DESKDIVE_TEST_SWAY").is_none() {
+    if std::env::var_os("LUCIUS_TEST_SWAY").is_none() {
         return Ok(());
     }
     fn scale(value: &str) {
@@ -389,7 +389,7 @@ fn retained_canvas_survives_scale_only_redraw() -> ResultOf<()> {
 /// independent client so the test checks the final placement and channel order.
 #[test]
 fn fractional_output_maps_hides_and_restores_both_surfaces() -> ResultOf<()> {
-    if std::env::var_os("DESKDIVE_TEST_WLR").is_none() {
+    if std::env::var_os("LUCIUS_TEST_WLR").is_none() {
         return Ok(());
     }
     let screenshot = || {

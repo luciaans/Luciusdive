@@ -60,7 +60,7 @@ fn launch_at(path: PathBuf, health: watch::Receiver<MonitorHealth>) -> Option<Re
     // A synchronous Driver edge may wait for a reply even on a single-thread
     // caller runtime. The connection and all XKB state stay on this thread.
     std::thread::Builder::new()
-        .name("deskdive-wayland-input".into())
+        .name("lucius-wayland-input".into())
         .spawn(move || {
             if let Ok(runtime) = capture_runtime() {
                 runtime.block_on(run(path, health, worker));

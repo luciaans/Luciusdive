@@ -3,7 +3,7 @@
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use lucius::{
     config::AppConfig,
     control::{CommandOrigin, CommandOutcome, ControlHandle, SessionResetReason, SessionState},
     daemon::{
@@ -27,7 +27,7 @@ use uuid::Uuid;
 // Give real built-in resolution a private PATH, cwd and config tree without
 // changing process-global state in the test runner.
 fn isolated(test: &str) -> Option<PathBuf> {
-    const ROOT: &str = "DESKDIVE_SHELL_FIXTURE_ROOT";
+    const ROOT: &str = "LUCIUS_SHELL_FIXTURE_ROOT";
     if let Some(path) = std::env::var_os(ROOT) {
         return Some(path.into());
     }
@@ -41,7 +41,7 @@ fn isolated(test: &str) -> Option<PathBuf> {
         .env("HOME", root)
         .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
         .env("OPENAI_API_KEY", "private")
-        .env("DESKDIVE_SHELL_RUN_ID", "stale")
+        .env("LUCIUS_SHELL_RUN_ID", "stale")
         .env("CODEX_THREAD_ID", "parent")
         .env("OPENCODE_AUTH_CONTENT", "private")
         .env("DSH_PERMISSION_MODE", "parent")
@@ -110,7 +110,7 @@ impl Fixture {
             .tempdir()
             .unwrap();
         let home = dir.path();
-        let endpoint = deskdive::runtime_scope::RuntimePaths::resolve()
+        let endpoint = lucius::runtime_scope::RuntimePaths::resolve()
             .unwrap()
             .endpoint
             .clone();
@@ -120,11 +120,11 @@ impl Fixture {
             let peer = include_str!("fixtures/shell/foreground.py").replace(
                 "    if prompt in (\"retained\", \"blocked\"):",
                 r#"    if prompt in ("once", "spoof", "wrong-client", "wrong-run"):
-        tool = {"toolCallId":"call", "title":"deskdive desktop_observe"}
+        tool = {"toolCallId":"call", "title":"lucius desktop_observe"}
         if prompt != "spoof":
-            tool["_meta"] = {"mcp":{"serverName":"deskdive","toolName":"desktop_observe",
+            tool["_meta"] = {"mcp":{"serverName":"lucius","toolName":"desktop_observe",
                 "clientScope":str(uuid.uuid4()) if prompt == "wrong-client" else caps["client_scope"],
-                "runId":str(uuid.uuid4()) if prompt == "wrong-run" else env["DESKDIVE_SHELL_RUN_ID"]}}
+                "runId":str(uuid.uuid4()) if prompt == "wrong-run" else env["LUCIUS_SHELL_RUN_ID"]}}
         send(id=41, method="session/request_permission", params={"sessionId":session,
              "toolCall":tool, "options":[{"kind":"allow_always","optionId":"permanent"},
              {"kind":"allow_once","optionId":"one"}]})
@@ -142,7 +142,7 @@ impl Fixture {
             );
             fs::write(&script, peer).unwrap();
         }
-        let binary = env!("CARGO_BIN_EXE_deskdive");
+        let binary = env!("CARGO_BIN_EXE_lucius");
         let args = serde_json::json!(["-B", script, home, binary]);
         let custom = if kind == "custom" {
             format!("transport = 'acp'\nexecutable = '/usr/bin/python3'\nargv = {args}")
@@ -231,7 +231,7 @@ desktop = "{desktop}"
     }
 
     fn check_peer(&self) {
-        if let Some(root) = std::env::var_os("DESKDIVE_SHELL_FIXTURE_ROOT")
+        if let Some(root) = std::env::var_os("LUCIUS_SHELL_FIXTURE_ROOT")
             && let Ok(reason) = fs::read_to_string(PathBuf::from(root).join("failure"))
         {
             panic!("{reason}");
@@ -720,13 +720,13 @@ async fn c6_76_codex_overrides_never_mutate_config_or_retry() {
     fs::create_dir(config.parent().unwrap()).unwrap();
     let exe = std::env::current_exe().unwrap();
     let managed = format!(
-        "# user settings\n[mcp_servers.deskdive]\ncommand = '{}'\nargs = ['mcp']\n",
+        "# user settings\n[mcp_servers.lucius]\ncommand = '{}'\nargs = ['mcp']\n",
         exe.display()
     );
     for (mode, raw, code) in [
         (
             "custom",
-            "[mcp_servers.deskdive]\ncommand = 'wrapper'\nargs = ['mcp']\n",
+            "[mcp_servers.lucius]\ncommand = 'wrapper'\nargs = ['mcp']\n",
             "shell_attach_failed",
         ),
         ("missing", managed.as_str(), "shell_mcp_missing"),
@@ -734,7 +734,7 @@ async fn c6_76_codex_overrides_never_mutate_config_or_retry() {
     ] {
         fs::write(&config, raw).unwrap();
         let f = Fixture::agent("codex", "required", json!({})).await;
-        scenario(json!({"mode":mode,"home":f.dir.path(),"binary":env!("CARGO_BIN_EXE_deskdive")}));
+        scenario(json!({"mode":mode,"home":f.dir.path(),"binary":env!("CARGO_BIN_EXE_lucius")}));
         let (_, text, error) = f.read(f.start(mode).await).await;
         assert_eq!((text, error.as_deref()), (None, Some(code)), "{mode}");
         assert_ne!(f.shell_status().await.attachment, "bound");
@@ -750,10 +750,10 @@ async fn c6_76_codex_overrides_never_mutate_config_or_retry() {
         "missing\ndeprecated\n"
     );
     let mut env_vars = vec![
-        "DESKDIVE_IPC_ENDPOINT",
-        "DESKDIVE_IPC_INSTANCE",
-        "DESKDIVE_SHELL_RUN_ID",
-        "DESKDIVE_SHELL_SESSION_ID",
+        "LUCIUS_IPC_ENDPOINT",
+        "LUCIUS_IPC_INSTANCE",
+        "LUCIUS_SHELL_RUN_ID",
+        "LUCIUS_SHELL_SESSION_ID",
     ];
     if cfg!(target_os = "linux") {
         env_vars.extend([
@@ -765,14 +765,14 @@ async fn c6_76_codex_overrides_never_mutate_config_or_retry() {
             "XDG_CURRENT_DESKTOP",
             "HYPRLAND_INSTANCE_SIGNATURE",
             "DBUS_SESSION_BUS_ADDRESS",
-            "DESKDIVE_SESSION",
+            "LUCIUS_SESSION",
         ]);
     }
     let overrides = fs::read_to_string("overrides").unwrap();
     assert_eq!(overrides.lines().count(), 2);
     for line in overrides.lines() {
         let parsed: toml::Value = toml::from_str(line).unwrap();
-        let server = serde_json::to_value(&parsed["mcp_servers"]["deskdive"]).unwrap();
+        let server = serde_json::to_value(&parsed["mcp_servers"]["lucius"]).unwrap();
         assert_eq!(
             server,
             json!({
@@ -919,7 +919,7 @@ async fn failed_turn_keeps_landed_receipt_and_no_replay() {
         };
         assert!(matches!(
             receipt.outcome,
-            deskdive::host::SubmissionOutcome::Applied { .. }
+            lucius::host::SubmissionOutcome::Applied { .. }
         ));
         assert!(receipt.observation.is_none());
         assert!(
@@ -1062,7 +1062,7 @@ async fn deadline_is_independent_of_brain_and_ipc() {
 
 #[tokio::test]
 async fn finish_keeps_the_shell_turn_open_and_a_dry_run_stays_planned() {
-    use deskdive::control::TaskKind;
+    use lucius::control::TaskKind;
     let f = Fixture::new("required", 10).await;
     f.owner().set_task_kind(TaskKind::Plan).await.unwrap();
     let id = f.start("wait").await;
@@ -1089,7 +1089,7 @@ async fn finish_keeps_the_shell_turn_open_and_a_dry_run_stays_planned() {
 
 #[tokio::test]
 async fn uncertain_speech_and_continuous_audio_never_open_either_destination() {
-    use deskdive::{
+    use lucius::{
         control::{ControlRuntime, TranscriptEntry},
         models::{ModelBundle, NoopDecider, SpeechEvent},
     };
@@ -1203,7 +1203,7 @@ async fn media_echo_is_separate_from_control_and_final_reply() {
 
 #[tokio::test]
 async fn five_relay_refusals_precede_turn_creation_and_process_resolution() {
-    use deskdive::config::EnvFileStore;
+    use lucius::config::EnvFileStore;
     let root = tempfile::tempdir().unwrap();
     let store = EnvFileStore::new(root.path().join("absent"));
     for (kind, brain, protocol, code) in [
@@ -1252,13 +1252,13 @@ async fn five_relay_refusals_precede_turn_creation_and_process_resolution() {
             protocol = "{protocol}"
             model = "local"
             endpoint = "http://127.0.0.1:1/v1"
-            api_key_env = "DESKDIVE_ABSENT_RELAY_TEST_KEY"
+            api_key_env = "LUCIUS_ABSENT_RELAY_TEST_KEY"
         "#
         );
         let home = tempfile::tempdir().unwrap();
-        let path = home.path().join("deskdive.toml");
+        let path = home.path().join("lucius.toml");
         fs::write(&path, &config).unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_deskdive"))
+        let output = Command::new(env!("CARGO_BIN_EXE_lucius"))
             .env_clear()
             .env("HOME", home.path())
             .env("TMPDIR", std::env::temp_dir())

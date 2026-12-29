@@ -1539,7 +1539,7 @@ mod tests {
         ScaledDisplay,
     }
 
-    #[link(name = "deskdive_capture_fixture", kind = "static")]
+    #[link(name = "lucius_capture_fixture", kind = "static")]
     unsafe extern "C" {
         fn dd_test_anchor_window(kind: u32) -> CFRef;
         fn dd_test_filter_orders_uses_by_batch() -> bool;

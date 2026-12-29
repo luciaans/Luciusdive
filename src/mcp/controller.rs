@@ -29,7 +29,7 @@ pub(super) struct Callback {
 /// identifiers in a startup diagnostic.
 pub async fn serve_attach_only() -> Result<(), McpError> {
     let endpoint = default_ipc_endpoint();
-    if env::var_os("DESKDIVE_IPC_ENDPOINT").as_deref() != Some(endpoint.as_os_str()) {
+    if env::var_os("LUCIUS_IPC_ENDPOINT").as_deref() != Some(endpoint.as_os_str()) {
         return Err(McpError::Unavailable);
     }
     let required = |name| {
@@ -39,13 +39,13 @@ pub async fn serve_attach_only() -> Result<(), McpError> {
             .ok_or(McpError::Unavailable)
     };
     let callback = Callback {
-        nonce: required("DESKDIVE_IPC_INSTANCE")?
+        nonce: required("LUCIUS_IPC_INSTANCE")?
             .parse()
             .map_err(|_| McpError::Unavailable)?,
-        run_id: required("DESKDIVE_SHELL_RUN_ID")?
+        run_id: required("LUCIUS_SHELL_RUN_ID")?
             .parse()
             .map_err(|_| McpError::Unavailable)?,
-        session_id: required("DESKDIVE_SHELL_SESSION_ID")?,
+        session_id: required("LUCIUS_SHELL_SESSION_ID")?,
     };
     let host = IpcHost::new(Arc::new(LocalIpcClient::new(endpoint)));
     serve(
@@ -196,7 +196,7 @@ mod tests {
         let endpoint = dir.path().join("run/mcp.sock");
         #[cfg(windows)]
         let endpoint =
-            std::path::PathBuf::from(format!(r"\\.\pipe\deskdive-test-{}", Uuid::new_v4()));
+            std::path::PathBuf::from(format!(r"\\.\pipe\lucius-test-{}", Uuid::new_v4()));
         let listener = spawn_ipc_server(&endpoint, server.clone()).unwrap();
         let nonce = server.instance().nonce;
         let id = host.status().await.unwrap().session_id;

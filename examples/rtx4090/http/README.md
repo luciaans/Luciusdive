@@ -13,9 +13,9 @@ This recipe composes four concurrent local loopback services on a single 24 GB R
    HF_HUB_OFFLINE=1 docker compose -f examples/rtx4090/http/compose.yaml up -d
    ```
 3. Verify each loopback endpoint responds locally and `nvidia-smi` retains at least `1,024 MiB` free VRAM headroom.
-4. Launch DeskDive:
+4. Launch Lucius:
    ```bash
-   deskdive run --config examples/rtx4090/http/deskdive.toml
+   lucius run --config examples/rtx4090/http/lucius.toml
    ```
 
 ## Voice Timing & Barge-In Notes

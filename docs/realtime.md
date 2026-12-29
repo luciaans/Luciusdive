@@ -1,6 +1,6 @@
 # Realtime Exchanges, Lifecycle Capabilities, and Voice Output
 
-DeskDive keeps realtime voice/vision streaming deterministic by separating capability declaration, clean frame delivery synchronization, local-first cancellation, and playback precision.
+Lucius keeps realtime voice/vision streaming deterministic by separating capability declaration, clean frame delivery synchronization, local-first cancellation, and playback precision.
 
 ## Choosing where speech goes
 

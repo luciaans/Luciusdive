@@ -1,0 +1,23 @@
+@import "tailwindcss" source(none);
+@source "./GlyphMoundVoiceInput.tsx";
+@theme { --color-muted-foreground: #aaa; }
+body { color: #f4f4f4; font: 14px "Segoe UI", sans-serif; overflow: hidden; }
+main { position: relative; border-radius: 22px; overflow: hidden; }
+header { position: absolute; display: flex; align-items: center; gap: 8px; left: 18px; color: #aaa; font-size: 11px; }
+header { top: 0; height: 36px; right: 100px; -webkit-app-region: drag; user-select: none; }
+header .logo { width: 20px; height: 20px; flex: 0 0 auto; object-fit: contain; filter: drop-shadow(0 0 6px rgba(192, 92, 255, 0.35)); }
+header strong { color: #fafafa; font-size: 13px; font-weight: 600; }
+header span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button { cursor: pointer; }
+button:hover { color: white; }
+button:focus-visible { outline: 2px solid #eee; }
+.close { position: absolute; right: 8px; top: 3px; color: #aaa; width: 32px; height: 32px; border-radius: 50%; font-size: 18px; }
+.close:hover { background: #333; }
+.inline-prompt { position: absolute; top: 38px; left: 18px; right: 70px; height: 24px; background: transparent; border: 0; outline: none; color: rgba(244, 244, 244, 0.94); font: 14px/19.5px "Segoe UI", sans-serif; caret-color: #f4f4f4; }
+.inline-prompt::placeholder { color: #aaa; }
+.inline-prompt.sr-idle { opacity: 0; pointer-events: none; }
+.reply-hit { position: absolute; top: 38px; left: 18px; right: 70px; height: 62px; cursor: text; }
+.progress { position: absolute; top: 38px; left: 18px; color: #ddd; }
+footer { white-space: pre-wrap; color: #bfc5cb; font-size: 13px; }
+[aria-live] { height: 62px; overflow-wrap: anywhere; scrollbar-width: thin; scrollbar-color: #555 transparent; user-select: text; }
+[aria-live] p:empty { display: none; }

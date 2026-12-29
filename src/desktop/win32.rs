@@ -40,9 +40,9 @@ pub(crate) use input::{is_own_input, take_overlay_press};
 pub(crate) use launcher::{Apartment, Launcher, ResolvedLaunch};
 use win32_plan::text::{self, Editor, TextTarget, TextUnit};
 
-pub(crate) const PIXEL_PROOF: PCWSTR = w!("DeskDive.PixelProof");
-pub(crate) const WGC_DISPLAYS: PCWSTR = w!("DeskDive.WgcDisplays");
-pub(crate) const PILL_PROPERTY: PCWSTR = w!("DeskDive.Pill");
+pub(crate) const PIXEL_PROOF: PCWSTR = w!("Lucius.PixelProof");
+pub(crate) const WGC_DISPLAYS: PCWSTR = w!("Lucius.WgcDisplays");
+pub(crate) const PILL_PROPERTY: PCWSTR = w!("Lucius.Pill");
 pub(crate) type HideHook = Arc<dyn Fn(bool) -> Result<(), String> + Send + Sync>;
 pub(crate) static VISIBILITY_HOOK: Mutex<Option<HideHook>> = Mutex::new(None);
 
@@ -226,7 +226,7 @@ impl Drop for CaptureGuard {
 }
 
 pub(crate) fn reserve_clean_capture() -> io::Result<CaptureGuard> {
-    let handle = unsafe { CreateMutexW(null(), 0, w!("Local\\DeskDive.PassiveAnnotations")) };
+    let handle = unsafe { CreateMutexW(null(), 0, w!("Local\\Lucius.PassiveAnnotations")) };
     if handle.is_null() {
         return Err(io::Error::last_os_error());
     }
@@ -236,7 +236,7 @@ pub(crate) fn reserve_clean_capture() -> io::Result<CaptureGuard> {
         WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(CaptureGuard(handle)),
         WAIT_TIMEOUT => Err(io::Error::new(
             io::ErrorKind::WouldBlock,
-            "Clean capture unavailable while another DeskDive window or capture is active",
+            "Clean capture unavailable while another Lucius window or capture is active",
         )),
         _ => Err(io::Error::last_os_error()),
     }
@@ -386,7 +386,7 @@ impl Coverage {
     fn check_window(&self, hwnd: HWND) -> Result<(), &'static str> {
         let mut affinity = WDA_NONE;
         let known = unsafe { GetWindowDisplayAffinity(hwnd, &mut affinity) != 0 };
-        let hud = window_class(hwnd).as_deref() == Some("DeskDive.Layer");
+        let hud = window_class(hwnd).as_deref() == Some("Lucius.Layer");
         if !hud && (!known || affinity == WDA_NONE) {
             return Ok(());
         }
@@ -446,7 +446,7 @@ impl FrameWorker {
     fn new(captures: Arc<capture::Captures>) -> io::Result<Self> {
         let (sender, receiver) = std::sync::mpsc::sync_channel::<FrameRequest>(0);
         let join = std::thread::Builder::new()
-            .name("deskdive-wgc".into())
+            .name("lucius-wgc".into())
             .spawn(move || {
                 let mut cache = wgc::Observations::default();
                 while let Ok(request) = receiver.recv() {

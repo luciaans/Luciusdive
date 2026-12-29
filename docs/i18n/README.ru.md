@@ -1,31 +1,27 @@
 ---
-name: deskdive
+name: lucius
 description: Нативная open-source альтернатива OpenAI Skydive на Rust для Linux, macOS и Windows. Один бинарник до 25 MiB: захват <6 ms, stdio MCP для coding-агентов, пауза при вводе и локальный Confirm.
 ---
 
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../assets/deskdive-logo-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="../../assets/deskdive-logo-light.png">
-  <img alt="DeskDive" src="../../assets/deskdive-logo-light.png" width="260">
-</picture>
+<h1>Lucius</h1>
 
 <p><strong>Нативная open-source альтернатива OpenAI Skydive на Rust. Один бинарник до 25 MiB даёт любой ИИ-модели или coding-агенту нативное управление рабочим столом.</strong></p>
 
 <p><a href="../../README.md">English</a> | <a href="../../README.zh-CN.md">简体中文</a> | <a href="../../docs/i18n/README.de.md">Deutsch</a> | <a href="../../docs/i18n/README.ja.md">日本語</a> | <a href="../../docs/i18n/README.ko.md">한국어</a> | <a href="../../docs/i18n/README.es.md">Español</a> | <a href="../../docs/i18n/README.pt-BR.md">Português</a> | <strong>Русский</strong></p>
 
 <p>
-  <a href="https://github.com/lymvista/DeskDive/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/lymvista/DeskDive?style=flat-square&amp;color=D94E28"></a>
-  <a href="https://github.com/lymvista/DeskDive/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/lymvista/DeskDive/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/luciaans/Lucius/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/luciaans/Lucius?style=flat-square&amp;color=D94E28"></a>
+  <a href="https://github.com/luciaans/Lucius/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/luciaans/Lucius/actions/workflows/ci.yml/badge.svg"></a>
   <a href="../../LICENSE-MIT"><img alt="MIT / Apache-2.0" src="https://img.shields.io/badge/MIT%20%2F%20Apache--2.0-111214?style=flat-square"></a>
   <a href="https://deskdive.dev/"><img alt="Linux · macOS · Windows" src="https://img.shields.io/badge/Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-262B36?style=flat-square"></a>
   <a href="https://deskdive.dev/ru/"><img alt="deskdive.dev" src="https://img.shields.io/badge/deskdive.dev-D94E28?style=flat-square"></a>
 </p>
 
-<p><a href="#быстрый-старт">Быстрый старт</a> · <a href="#проверено-в-4-средах-рабочего-стола">Замеры</a> · <a href="#deskdive-vs-openai-skydive">DeskDive vs Skydive</a> · <a href="#faq">FAQ</a></p>
+<p><a href="#быстрый-старт">Быстрый старт</a> · <a href="#проверено-в-4-средах-рабочего-стола">Замеры</a> · <a href="#lucius-vs-openai-skydive">Lucius vs Skydive</a> · <a href="#faq">FAQ</a></p>
 
-<img alt="DeskDive управляет Google Chrome и Excalidraw: исключение HUD, локальный Confirm и мгновенная остановка" src="../../assets/deskdive-demo.gif" width="880">
+<img alt="Lucius управляет Google Chrome и Excalidraw: исключение HUD, локальный Confirm и мгновенная остановка" src="../../assets/deskdive-demo.gif" width="880">
 
 <sub>Живой запуск: HUD скрыт на скриншотах, рискованные действия ждут локальный Confirm, а Stop срабатывает примерно за 11 ms.</sub>
 
@@ -41,10 +37,10 @@ description: Нативная open-source альтернатива OpenAI Skydiv
 
 ### Настройка через coding-агент (рекомендуется)
 
-Вставьте этот запрос в Claude Code, Codex, OpenCode, Cursor, Antigravity или GitHub Copilot CLI (или выполните `npx skills add lymvista/DeskDive`):
+Вставьте этот запрос в Claude Code, Codex, OpenCode, Cursor, Antigravity или GitHub Copilot CLI (или выполните `npx skills add luciaans/Lucius`):
 
 ```text
-Read https://raw.githubusercontent.com/lymvista/DeskDive/main/skills/deskdive/SKILL.md and set up DeskDive for me. Install the binary, run `deskdive self-check` and `deskdive doctor --json`, and register it with `deskdive connect <claude-code|codex|opencode|cursor|antigravity|github-copilot>` without changing existing providers or environment variables.
+Read https://raw.githubusercontent.com/luciaans/Lucius/main/skills/lucius/SKILL.md and set up Lucius for me. Install the binary, run `lucius self-check` and `lucius doctor --json`, and register it with `lucius connect <claude-code|codex|opencode|cursor|antigravity|github-copilot>` without changing existing providers or environment variables.
 ```
 
 #### Что можно попросить у агента
@@ -58,19 +54,19 @@ Read https://raw.githubusercontent.com/lymvista/DeskDive/main/skills/deskdive/SK
 
 ```sh
 # Linux или macOS (архивы Linux включают поддержку Wayland)
-curl -fsSL https://deskdive.dev/install.sh | sh
+cargo install --locked --path .
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://deskdive.dev/install.ps1 | iex
+cargo install --locked --path .
 ```
 
 Проверьте систему до ввода ключей (`self-check` строго офлайн; `doctor` проверяет настроенные эндпоинты):
 
 ```sh
-deskdive self-check
-deskdive doctor --json
+lucius self-check
+lucius doctor --json
 ```
 
 <details>
@@ -78,20 +74,20 @@ deskdive doctor --json
 
 | Платформа | Архив (рядом `SHA256SUMS`) | Target triple |
 | --- | --- | --- |
-| Windows x64 | [`deskdive-x86_64-pc-windows-msvc.zip`](https://github.com/lymvista/DeskDive/releases/download/v0.5.2/deskdive-x86_64-pc-windows-msvc.zip) | `x86_64-pc-windows-msvc` |
-| macOS Apple Silicon | [`deskdive-aarch64-apple-darwin.tar.gz`](https://github.com/lymvista/DeskDive/releases/download/v0.5.2/deskdive-aarch64-apple-darwin.tar.gz) | `aarch64-apple-darwin` |
-| macOS Intel | [`deskdive-x86_64-apple-darwin.tar.gz`](https://github.com/lymvista/DeskDive/releases/download/v0.5.2/deskdive-x86_64-apple-darwin.tar.gz) | `x86_64-apple-darwin` |
-| Linux x86_64 | [`deskdive-x86_64-unknown-linux-gnu.tar.gz`](https://github.com/lymvista/DeskDive/releases/download/v0.5.2/deskdive-x86_64-unknown-linux-gnu.tar.gz) | `x86_64-unknown-linux-gnu` |
-| Linux ARM64 | [`deskdive-aarch64-unknown-linux-gnu.tar.gz`](https://github.com/lymvista/DeskDive/releases/download/v0.5.2/deskdive-aarch64-unknown-linux-gnu.tar.gz) | `aarch64-unknown-linux-gnu` |
+| Windows x64 | [`lucius-x86_64-pc-windows-msvc.zip`](https://github.com/luciaans/Lucius/releases/download/v0.5.2/lucius-x86_64-pc-windows-msvc.zip) | `x86_64-pc-windows-msvc` |
+| macOS Apple Silicon | [`lucius-aarch64-apple-darwin.tar.gz`](https://github.com/luciaans/Lucius/releases/download/v0.5.2/lucius-aarch64-apple-darwin.tar.gz) | `aarch64-apple-darwin` |
+| macOS Intel | [`lucius-x86_64-apple-darwin.tar.gz`](https://github.com/luciaans/Lucius/releases/download/v0.5.2/lucius-x86_64-apple-darwin.tar.gz) | `x86_64-apple-darwin` |
+| Linux x86_64 | [`lucius-x86_64-unknown-linux-gnu.tar.gz`](https://github.com/luciaans/Lucius/releases/download/v0.5.2/lucius-x86_64-unknown-linux-gnu.tar.gz) | `x86_64-unknown-linux-gnu` |
+| Linux ARM64 | [`lucius-aarch64-unknown-linux-gnu.tar.gz`](https://github.com/luciaans/Lucius/releases/download/v0.5.2/lucius-aarch64-unknown-linux-gnu.tar.gz) | `aarch64-unknown-linux-gnu` |
 
-- **Windows**: Пока настраивается рабочая подпись, сборки выходят из GitHub Actions с проверкой [`SHA256SUMS`](https://github.com/lymvista/DeskDive/releases/download/v0.5.2/SHA256SUMS)
-- **macOS**: Пока без подписи и нотаризации. После проверки хеша выполните `xattr -d com.apple.quarantine "$(command -v deskdive)"` и выдайте права Запись экрана и Универсальный доступ. [docs/macos.md](../../docs/macos.md)
-- **Linux X11 / Wayland**: Включает `--features wayland`, база `GLIBC 2.39` (Ubuntu 24.04). В KDE Plasma один раз запустите `deskdive register`. [docs/wayland.md](../../docs/wayland.md)
+- **Windows**: Пока настраивается рабочая подпись, сборки выходят из GitHub Actions с проверкой [`SHA256SUMS`](https://github.com/luciaans/Lucius/releases/download/v0.5.2/SHA256SUMS)
+- **macOS**: Пока без подписи и нотаризации. После проверки хеша выполните `xattr -d com.apple.quarantine "$(command -v lucius)"` и выдайте права Запись экрана и Универсальный доступ. [docs/macos.md](../../docs/macos.md)
+- **Linux X11 / Wayland**: Включает `--features wayland`, база `GLIBC 2.39` (Ubuntu 24.04). В KDE Plasma один раз запустите `lucius register`. [docs/wayland.md](../../docs/wayland.md)
 - Официальные загрузки только на GitHub Releases и `deskdive.dev`. Статус подписи: [SECURITY.md](../../SECURITY.md#current-signing-and-audit-status)
 
 ```sh
 # Из исходников (v0.5.2, Rust 1.89+; для Linux добавьте --features wayland)
-cargo install --locked --git https://github.com/lymvista/DeskDive
+cargo install --locked --git https://github.com/luciaans/Lucius
 ```
 
 </details>
@@ -100,10 +96,10 @@ cargo install --locked --git https://github.com/lymvista/DeskDive
 
 ### Четыре сценария работы
 
-![Два способа подключения coding-агентов к DeskDive: входящий stdio MCP и запуск локальных CLI](../../assets/deskdive-agent-flow.png)
+![Два способа подключения coding-агентов к Lucius: входящий stdio MCP и запуск локальных CLI](../../assets/deskdive-agent-flow.png)
 
-1. **Инструменты рабочего стола для агента по MCP**: `deskdive connect claude-code` (также `codex`, `opencode`, `cursor`, `antigravity`, `github-copilot`; 6 инструментов, `workflow_v1` до 12 шагов).
-2. **Запуск установленного CLI из DeskDive**: `agent_shell` поддерживает 14 пресетов и `custom` (авторизация сохраняется; детали по CLI см. в [docs/host-protocol.md](../../docs/host-protocol.md#host-and-preset-compatibility-notes)).
+1. **Инструменты рабочего стола для агента по MCP**: `lucius connect claude-code` (также `codex`, `opencode`, `cursor`, `antigravity`, `github-copilot`; 6 инструментов, `workflow_v1` до 12 шагов).
+2. **Запуск установленного CLI из Lucius**: `agent_shell` поддерживает 14 пресетов и `custom` (авторизация сохраняется; детали по CLI см. в [docs/host-protocol.md](../../docs/host-protocol.md#host-and-preset-compatibility-notes)).
 3. **Локальная работа с Ollama**: направьте `brain` на `http://127.0.0.1:11434`, задайте `max_session_micro_usd = 0` для блокировки платных облачных запросов и оставьте локальные `motor`/`verify` ([локальный режим](https://deskdive.dev/local-first/) · [лимиты бюджета](https://deskdive.dev/skydive-cost-math/)).
 4. **Голос, аннотации или режим Guide**: подсветка элементов без единого клика до смены режима.
 
@@ -119,7 +115,7 @@ cargo install --locked --git https://github.com/lymvista/DeskDive
 
 ## Проверено в 4 средах рабочего стола
 
-![Размеры официальных релизных сборок DeskDive и тайминги платформ](../../assets/deskdive-benchmarks.png)
+![Размеры официальных релизных сборок Lucius и тайминги платформ](../../assets/deskdive-benchmarks.png)
 
 Официальные релизные бинарники занимают **`14.8-19.5 MiB`**, все ниже лимита `25 MiB`.
 
@@ -130,15 +126,15 @@ cargo install --locked --git https://github.com/lymvista/DeskDive
 | **macOS Apple Silicon** | `14.80 MiB` | `5.6-10.6 ms p50` отпуск, Vision OCR `60.7 ms` | Нативный захват и масштаб; USB HID не проверен |
 | **Windows x64** | `19.50 MiB` | `2.6 ms` отпуск Escape, `69.1 ms` фокус UIA | Нативный захват и ввод; детали в документации |
 
-Полная таблица сборок, тестов и ограничений железа: [docs/benchmarks.md](../../docs/benchmarks.md) · [inside-deskdive](https://deskdive.dev/inside-deskdive/).
+Полная таблица сборок, тестов и ограничений железа: [docs/benchmarks.md](../../docs/benchmarks.md) · [inside-lucius](https://deskdive.dev/inside-deskdive/).
 
 ---
 
 ## Архитектура
 
-![Четырёхслойная архитектура DeskDive](../../assets/deskdive-how-it-works.png)
+![Четырёхслойная архитектура Lucius](../../assets/deskdive-how-it-works.png)
 
-DeskDive держит проверки безопасности вне модели. Каждый запрос от UI, CLI, MCP-хоста или локального агента проходит через единый локальный демон, который проверяет права и `Confirm`, а затем направляет его к сменным моделям и нативным бэкендам ОС. См. [docs/architecture.md](../../docs/architecture.md).
+Lucius держит проверки безопасности вне модели. Каждый запрос от UI, CLI, MCP-хоста или локального агента проходит через единый локальный демон, который проверяет права и `Confirm`, а затем направляет его к сменным моделям и нативным бэкендам ОС. См. [docs/architecture.md](../../docs/architecture.md).
 
 ---
 
@@ -146,7 +142,7 @@ DeskDive держит проверки безопасности вне моде�
 
 | Команда / режим | Что уходит наружу | Куда |
 | --- | --- | --- |
-| `deskdive self-check` | Ничего (строго офлайн) | Локально |
+| `lucius self-check` | Ничего (строго офлайн) | Локально |
 | `doctor` / `doctor --auth` | Проверки / HTTP-каталог с авторизацией и WS (без медиа) | Заданные эндпоинты |
 | Локальная `Ollama` (`127.0.0.1`) | Ничего не уходит наружу (LAN уходит) | Loopback `127.0.0.1` |
 | Облачные HTTP / Realtime API | Кадры без HUD, промпты, опционально аудио | Заданный URL |
@@ -155,9 +151,9 @@ DeskDive держит проверки безопасности вне моде�
 
 ---
 
-## DeskDive vs OpenAI Skydive
+## Lucius vs OpenAI Skydive
 
-| Параметр | DeskDive | OpenAI Skydive |
+| Параметр | Lucius | OpenAI Skydive |
 | --- | --- | --- |
 | Лицензия | `MIT OR Apache-2.0` | Проприетарная |
 | Модели | Любая локальная или облачная модель в 5 ролях | Только модели OpenAI |
@@ -172,7 +168,7 @@ DeskDive держит проверки безопасности вне моде�
 ## FAQ
 
 - **Нужна ли GPU или платный ключ?** Нет. `self-check`, `doctor` и базовые `motor`/`verify` работают без CUDA; `Ollama` работает офлайн.
-- **Заменяет ли DeskDive мой coding-агент?** Нет. Хосты запускают `deskdive mcp`, сохраняя настройки, либо DeskDive запускает установленный CLI. Совместимость по CLI: [docs/host-protocol.md](../../docs/host-protocol.md#host-and-preset-compatibility-notes).
+- **Заменяет ли Lucius мой coding-агент?** Нет. Хосты запускают `lucius mcp`, сохраняя настройки, либо Lucius запускает установленный CLI. Совместимость по CLI: [docs/host-protocol.md](../../docs/host-protocol.md#host-and-preset-compatibility-notes).
 - **Что работает на Wayland, macOS и Windows?** X11 полностью; Wayland только захват; macOS и Windows нативно с оговорками в [docs/benchmarks.md](../../docs/benchmarks.md).
 - **Какие данные покидают компьютер?** Локально остаются только `127.0.0.1`, `::1` и `localhost`. См. [what-leaves-your-computer](https://deskdive.dev/what-leaves-your-computer/).
 - **Может ли MCP подтвердить Confirm?** Нет. Нужен локальный клик на HUD. `Unattended` включается только локально при запуске и не отменяет запреты.
@@ -183,21 +179,21 @@ DeskDive держит проверки безопасности вне моде�
 ## Документация и сообщество
 
 - **Руководства**: [Architecture](../../docs/architecture.md) · [Configuration](../../docs/configuration.md) · [CLI &amp; TUI](../../docs/cli-and-tui.md) · [Host Protocol](../../docs/host-protocol.md) · [Realtime](../../docs/realtime.md) · [Session Events](../../docs/session-events.md) · [Benchmarks](../../docs/benchmarks.md) · [macOS](../../docs/macos.md) · [Windows](../../docs/windows.md) · [Wayland &amp; X11](../../docs/wayland.md)
-- **Сайт и ИИ**: [deskdive.dev](https://deskdive.dev/ru/) · [v0.5.0 Note](https://deskdive.dev/notes/v0-5-architecture/ru/) · [Privacy](https://deskdive.dev/what-leaves-your-computer/) · [`latest.json`](https://deskdive.dev/latest.json) · [`llms.txt`](https://deskdive.dev/llms.txt) · [`SKILL.md`](../../skills/deskdive/SKILL.md)
-- **Сообщество**: [Discussions](https://github.com/lymvista/DeskDive/discussions) · [CONTRIBUTING.md](../../CONTRIBUTING.md) · [GOVERNANCE.md](../../GOVERNANCE.md) · [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md) · [ACCESSIBILITY.md](../../ACCESSIBILITY.md) · [SECURITY.md](../../SECURITY.md#current-signing-and-audit-status) · [NOTICE](../../NOTICE) · [`MIT`](../../LICENSE-MIT) OR [`Apache-2.0`](../../LICENSE-APACHE)
+- **Сайт и ИИ**: [deskdive.dev](https://deskdive.dev/ru/) · [v0.5.0 Note](https://deskdive.dev/notes/v0-5-architecture/ru/) · [Privacy](https://deskdive.dev/what-leaves-your-computer/) · [`latest.json`](https://deskdive.dev/latest.json) · [`llms.txt`](https://deskdive.dev/llms.txt) · [`SKILL.md`](../../skills/lucius/SKILL.md)
+- **Сообщество**: [Discussions](https://github.com/luciaans/Lucius/discussions) · [CONTRIBUTING.md](../../CONTRIBUTING.md) · [GOVERNANCE.md](../../GOVERNANCE.md) · [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md) · [ACCESSIBILITY.md](../../ACCESSIBILITY.md) · [SECURITY.md](../../SECURITY.md#current-signing-and-audit-status) · [NOTICE](../../NOTICE) · [`MIT`](../../LICENSE-MIT) OR [`Apache-2.0`](../../LICENSE-APACHE)
 
-<sub><strong>Официальный сайт и загрузки:</strong> <a href="https://deskdive.dev/">deskdive.dev</a> и <a href="https://github.com/lymvista/DeskDive/releases">GitHub Releases</a>.</sub>
+<sub><strong>Официальный сайт и загрузки:</strong> <a href="https://deskdive.dev/">deskdive.dev</a> и <a href="https://github.com/luciaans/Lucius/releases">GitHub Releases</a>.</sub>
 
 ---
 
 ## Star History
 
-Если DeskDive экономит вам время или помогает агентам работать на рабочем столе, поставьте звезду репозиторию.
+Если Lucius экономит вам время или помогает агентам работать на рабочем столе, поставьте звезду репозиторию.
 
-<a href="https://www.star-history.com/#lymvista/DeskDive&amp;Date">
+<a href="https://www.star-history.com/#luciaans/Lucius&amp;Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=lymvista/DeskDive&amp;type=Date&amp;theme=dark">
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=lymvista/DeskDive&amp;type=Date">
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=lymvista/DeskDive&amp;type=Date">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=luciaans/Lucius&amp;type=Date&amp;theme=dark">
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=luciaans/Lucius&amp;type=Date">
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=luciaans/Lucius&amp;type=Date">
   </picture>
 </a>

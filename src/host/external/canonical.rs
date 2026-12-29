@@ -115,6 +115,7 @@ fn update(value: &mut Update) -> Result<(), HostError> {
                 "paste" => *intent = "clipboard_paste".into(),
                 "launch" => *intent = "launch_app".into(),
                 "focus" => *intent = "focus_window".into(),
+                "close" | "close_window" | "quit_app" => *intent = "close_app".into(),
                 _ => {}
             }
         }

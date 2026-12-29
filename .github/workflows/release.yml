@@ -30,21 +30,21 @@ jobs:
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             features: --features wayland
-            archive: deskdive-x86_64-unknown-linux-gnu.tar.gz
-            bin: deskdive
+            archive: lucius-x86_64-unknown-linux-gnu.tar.gz
+            bin: lucius
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             features: --features wayland
-            archive: deskdive-aarch64-unknown-linux-gnu.tar.gz
-            bin: deskdive
+            archive: lucius-aarch64-unknown-linux-gnu.tar.gz
+            bin: lucius
           - os: macos-latest
             target: aarch64-apple-darwin
-            archive: deskdive-aarch64-apple-darwin.tar.gz
-            bin: deskdive
+            archive: lucius-aarch64-apple-darwin.tar.gz
+            bin: lucius
           - os: macos-latest
             target: x86_64-apple-darwin
-            archive: deskdive-x86_64-apple-darwin.tar.gz
-            bin: deskdive
+            archive: lucius-x86_64-apple-darwin.tar.gz
+            bin: lucius
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -109,7 +109,7 @@ jobs:
       - name: Verify unpacked binary size (<= 25 MiB)
         shell: pwsh
         run: |
-          $bytes = (Get-Item "target/x86_64-pc-windows-msvc/release/deskdive.exe").Length
+          $bytes = (Get-Item "target/x86_64-pc-windows-msvc/release/lucius.exe").Length
           Write-Host "Unpacked x86_64-pc-windows-msvc binary: $bytes B (limit 26214400 B)"
           if ($bytes -gt 26214400) { exit 1 }
 
@@ -118,7 +118,7 @@ jobs:
         shell: pwsh
         run: |
           $meta = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
-          $pkgVersion = ($meta.packages | Where-Object { $_.name -eq "deskdive" }).version
+          $pkgVersion = ($meta.packages | Where-Object { $_.name -eq "lucius" }).version
           if ($pkgVersion -notmatch '^\d+\.\d+\.\d+$') {
             throw "Unexpected package version: $pkgVersion"
           }
@@ -126,10 +126,10 @@ jobs:
             throw "Tag $env:GITHUB_REF_NAME does not match Cargo.toml version v$pkgVersion"
           }
           $winVersion = "$pkgVersion.0"
-          $vi = (Get-Item "target/x86_64-pc-windows-msvc/release/deskdive.exe").VersionInfo
+          $vi = (Get-Item "target/x86_64-pc-windows-msvc/release/lucius.exe").VersionInfo
           Write-Host "PE metadata: ProductName='$($vi.ProductName)' OriginalFilename='$($vi.OriginalFilename)' ProductVersion='$($vi.ProductVersion)' FileVersion='$($vi.FileVersion)'"
-          if ($vi.ProductName -ne "DeskDive") { throw "Unexpected ProductName: $($vi.ProductName)" }
-          if ($vi.OriginalFilename -ne "deskdive.exe") { throw "Unexpected OriginalFilename: $($vi.OriginalFilename)" }
+          if ($vi.ProductName -ne "Lucius") { throw "Unexpected ProductName: $($vi.ProductName)" }
+          if ($vi.OriginalFilename -ne "lucius.exe") { throw "Unexpected OriginalFilename: $($vi.OriginalFilename)" }
           if ($vi.ProductVersion -ne $winVersion) { throw "Unexpected ProductVersion: $($vi.ProductVersion) (expected $winVersion)" }
           if ($vi.FileVersion -ne $winVersion) { throw "Unexpected FileVersion: $($vi.FileVersion) (expected $winVersion)" }
           "win_version=$winVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -140,7 +140,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unsigned-x86_64-pc-windows-msvc
-          path: target/x86_64-pc-windows-msvc/release/deskdive.exe
+          path: target/x86_64-pc-windows-msvc/release/lucius.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -151,7 +151,7 @@ jobs:
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: "6767de92-cf42-42d3-863a-b35697fd0e1c"
-          project-slug: "DeskDive"
+          project-slug: "Lucius"
           signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
           artifact-configuration-slug: "initial"
           github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
@@ -165,10 +165,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || vars.SIGNPATH_RELEASE_ENABLED == 'true'
         shell: pwsh
         run: |
-          if (-not (Test-Path "signed/deskdive.exe")) {
-            throw "Signed binary missing: signed/deskdive.exe"
+          if (-not (Test-Path "signed/lucius.exe")) {
+            throw "Signed binary missing: signed/lucius.exe"
           }
-          $sig = Get-AuthenticodeSignature -FilePath "signed/deskdive.exe"
+          $sig = Get-AuthenticodeSignature -FilePath "signed/lucius.exe"
           Write-Host "Status: $($sig.Status)"
           Write-Host "StatusMessage: $($sig.StatusMessage)"
           Write-Host "SignerCertificate.Subject: $($sig.SignerCertificate.Subject)"
@@ -189,7 +189,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || vars.SIGNPATH_RELEASE_ENABLED == 'true'
         shell: pwsh
         run: |
-          $bytes = (Get-Item "signed/deskdive.exe").Length
+          $bytes = (Get-Item "signed/lucius.exe").Length
           Write-Host "Signed x86_64-pc-windows-msvc binary: $bytes B (limit 26214400 B)"
           if ($bytes -gt 26214400) { exit 1 }
 
@@ -201,23 +201,23 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $useSigned = ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') -or ($env:SIGNPATH_RELEASE_ENABLED -eq 'true')
           if ($useSigned) {
-            if (-not (Test-Path "signed/deskdive.exe")) {
-              throw "Expected signed/deskdive.exe when signing is enabled"
+            if (-not (Test-Path "signed/lucius.exe")) {
+              throw "Expected signed/lucius.exe when signing is enabled"
             }
-            Copy-Item "signed/deskdive.exe" "dist/deskdive.exe"
+            Copy-Item "signed/lucius.exe" "dist/lucius.exe"
           } else {
-            $unsignedPath = "target/x86_64-pc-windows-msvc/release/deskdive.exe"
+            $unsignedPath = "target/x86_64-pc-windows-msvc/release/lucius.exe"
             $bytes = (Get-Item $unsignedPath).Length
             Write-Host "Unsigned x86_64-pc-windows-msvc binary: $bytes B (limit 26214400 B)"
             if ($bytes -gt 26214400) { exit 1 }
-            Copy-Item $unsignedPath "dist/deskdive.exe"
+            Copy-Item $unsignedPath "dist/lucius.exe"
           }
-          Compress-Archive -Path "dist/deskdive.exe", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "THIRD_PARTY_LICENSES" -DestinationPath "deskdive-x86_64-pc-windows-msvc.zip"
+          Compress-Archive -Path "dist/lucius.exe", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "THIRD_PARTY_LICENSES" -DestinationPath "lucius-x86_64-pc-windows-msvc.zip"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ github.event_name == 'workflow_dispatch' && 'test-signed-x86_64-pc-windows-msvc' || 'release-x86_64-pc-windows-msvc' }}
-          path: deskdive-x86_64-pc-windows-msvc.zip
+          path: lucius-x86_64-pc-windows-msvc.zip
           retention-days: ${{ github.event_name == 'workflow_dispatch' && 7 || 90 }}
 
   publish:
@@ -239,20 +239,20 @@ jobs:
       - name: Compute SHA256SUMS
         run: |
           cd artifacts
-          sha256sum deskdive-* > SHA256SUMS
+          sha256sum lucius-* > SHA256SUMS
 
       - name: Generate build provenance attestations
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            artifacts/deskdive-*
+            artifacts/lucius-*
             artifacts/SHA256SUMS
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
-            artifacts/deskdive-*
+            artifacts/lucius-*
             artifacts/SHA256SUMS
           generate_release_notes: true
           prerelease: false

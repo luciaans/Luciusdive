@@ -50,7 +50,7 @@ impl Record {
         Self {
             time: SystemTime::now(),
             level: Level::WARN,
-            target: "deskdive::logging",
+            target: "lucius::logging",
             name,
             fields,
         }

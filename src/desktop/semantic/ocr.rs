@@ -261,7 +261,7 @@ fn strict_reply_checks_include_rows_past_the_display_limit() {
 }
 
 #[cfg(unix)]
-const HELPER_ARG: &str = "--deskdive-vision-helper";
+const HELPER_ARG: &str = "--lucius-vision-helper";
 #[cfg(unix)]
 static HELPER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 

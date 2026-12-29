@@ -472,7 +472,7 @@ impl Owner {
                 .clone();
             let home = self.shell.home.clone().unwrap_or_else(|| {
                 Arc::new(ShellHome(
-                    std::env::temp_dir().join(format!("deskdive-{run_id}")),
+                    std::env::temp_dir().join(format!("lucius-{run_id}")),
                 ))
             });
             let mut ctx = self.context(cancel.clone());

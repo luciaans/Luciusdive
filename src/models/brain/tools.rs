@@ -149,7 +149,7 @@ pub(super) fn profiled(
         ),
         function(
             "stop",
-            "Exit the DeskDive session immediately. Use only when the user asks to shut down DeskDive.",
+            "Exit the Lucius session immediately. Use only when the user asks to shut down Lucius.",
             json!({}),
             &[],
         ),

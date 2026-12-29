@@ -130,7 +130,9 @@ impl PolicyAction {
             Self::Native(Step::Scroll { .. }) => (Effect::DesktopInput, Class::Scroll),
             Self::Native(Step::Key { .. }) => (Effect::DesktopInput, Class::Key),
             Self::Native(Step::Text(_)) => (Effect::DesktopInput, Class::Text),
-            Self::Native(Step::FocusWindow(_)) => (Effect::DesktopInput, Class::FocusWindow),
+            Self::Native(Step::FocusWindow(_)) | Self::Native(Step::CloseApp(_)) => {
+                (Effect::DesktopInput, Class::FocusWindow)
+            }
             Self::Native(Step::LaunchApp(_)) => (Effect::DesktopInput, Class::LaunchApp),
             Self::Native(Step::OpenUrl(_)) => (Effect::DesktopInput, Class::OpenUrl),
             Self::Hold(_) => (Effect::DesktopInput, Class::Hold),

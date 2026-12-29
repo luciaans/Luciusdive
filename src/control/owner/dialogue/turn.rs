@@ -963,7 +963,7 @@ impl Owner {
         match event {
             BrainEvent::FrameReceipt { .. } => unreachable!(),
             BrainEvent::WaitingOnModel { elapsed_ms } => {
-                tracing::warn!(target: "deskdive::control", elapsed_ms, "waiting_on_model");
+                tracing::warn!(target: "lucius::control", elapsed_ms, "waiting_on_model");
                 self.feedback().send(HudCueKind::Phase(HudPhase::Waiting));
             }
             BrainEvent::InputTranscript(text) => {
@@ -1439,7 +1439,7 @@ impl Owner {
             .await
             {
                 tracing::warn!(
-                    target: "deskdive::control::owner::dialogue",
+                    target: "lucius::control::owner::dialogue",
                     "voice_output_unavailable"
                 );
             }
@@ -1659,7 +1659,7 @@ impl Owner {
             .inspect(move |chunk| {
                 if let Err(error) = chunk {
                     tracing::warn!(
-                        target: "deskdive::control::owner::dialogue",
+                        target: "lucius::control::owner::dialogue",
                         "microphone_stopped"
                     );
                     let _ = events.send(SessionEvent::Error(error.to_string()));
@@ -2025,7 +2025,7 @@ impl Owner {
                 self.partial(String::new());
                 if let Some(Err(_)) = event {
                     tracing::warn!(
-                        target: "deskdive::control::owner::dialogue",
+                        target: "lucius::control::owner::dialogue",
                         "voice_input_stopped"
                     );
                 }

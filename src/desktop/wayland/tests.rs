@@ -273,7 +273,7 @@ async fn kwin_reuses_one_bus_connection_for_fresh_frames() {
     let mut daemon = match tokio::process::Command::new("dbus-daemon")
         .args(["--session", "--nofork", "--print-address=1"])
         .arg(format!(
-            "--address=unix:abstract=deskdive-{}",
+            "--address=unix:abstract=lucius-{}",
             uuid::Uuid::new_v4()
         ))
         .stdout(std::process::Stdio::piped())
@@ -543,7 +543,7 @@ fn a_finished_command_returns_all_of_its_output() {
 
 #[test]
 fn a_missing_command_is_reported_as_not_found() {
-    let mut command = std::process::Command::new("deskdive-no-such-tool");
+    let mut command = std::process::Command::new("lucius-no-such-tool");
     let error = output_within(&mut command, Duration::from_secs(1)).unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
 }

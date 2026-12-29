@@ -2,14 +2,14 @@
 use super::listen;
 use crate::support::Harness;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use deskdive::{
+use futures::{SinkExt, StreamExt};
+use image::{RgbImage, Rgba, RgbaImage};
+use lucius::{
     config::{AppConfig, EnvFileStore},
     control::{self, SessionEvent, SessionState},
     desktop::{InputKind, NormPoint, Observation, PointerState, Rect},
     models::routing::build_models_for_app,
 };
-use futures::{SinkExt, StreamExt};
-use image::{RgbImage, Rgba, RgbaImage};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 use tokio::{

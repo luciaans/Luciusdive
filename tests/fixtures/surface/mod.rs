@@ -6,7 +6,7 @@ pub mod semantic;
 pub mod tap;
 
 use crate::support::{Harness, envelope};
-use deskdive::{
+use lucius::{
     config::AppConfig,
     control::{
         Action, ActionPacing, ControlConfig, ControlHandle, GrantOwner, ProposalOrigin, TaskKind,
@@ -136,7 +136,7 @@ impl Rig {
             .then(|| Arc::new(tap::TapHud::default()));
         let server_overlay: Arc<dyn Overlay> = match &tap_hud {
             Some(hud) => hud.clone(),
-            None => Arc::new(deskdive::overlay::FakeOverlay::new()),
+            None => Arc::new(lucius::overlay::FakeOverlay::new()),
         };
         let mut server = DaemonServer::new_with_options(
             owner.clone(),
@@ -156,10 +156,8 @@ impl Rig {
         #[cfg(unix)]
         let endpoint = dir.path().join("run/accept.sock");
         #[cfg(windows)]
-        let endpoint = std::path::PathBuf::from(format!(
-            r"\\.\pipe\deskdive-accept-{}",
-            uuid::Uuid::new_v4()
-        ));
+        let endpoint =
+            std::path::PathBuf::from(format!(r"\\.\pipe\lucius-accept-{}", uuid::Uuid::new_v4()));
         let client = Arc::new(LocalIpcClient::new(endpoint));
         let listener = matches!(path, Path::Ipc)
             .then(|| spawn_ipc_server(client.endpoint(), server.clone()).unwrap());
@@ -340,8 +338,8 @@ pub fn click_at(point: NormPoint) -> Update {
     })
 }
 
-pub fn key(key: &str) -> deskdive::desktop::InputKind {
-    deskdive::desktop::InputKind::Key {
+pub fn key(key: &str) -> lucius::desktop::InputKind {
+    lucius::desktop::InputKind::Key {
         key: key.into(),
         pressed: true,
     }

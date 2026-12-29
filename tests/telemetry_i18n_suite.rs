@@ -1,5 +1,5 @@
-use deskdive::i18n::{I18nCatalog, Locale, MsgKey};
-use deskdive::{
+use lucius::i18n::{I18nCatalog, Locale, MsgKey};
+use lucius::{
     models::brain::Usage,
     telemetry::{
         HistoryRecord, JsonlLedger, TelemetryEvent, TelemetrySink, UsageRecord, quote_micro_usd,
@@ -70,7 +70,7 @@ fn os_tags_and_catalog_cover_all_locales() {
 
 #[test]
 fn shell_guidance_is_localized_for_every_refusal_and_ack_state() {
-    use deskdive::{daemon::ShellRouteError::*, ui_copy::shell_refusal};
+    use lucius::{daemon::ShellRouteError::*, ui_copy::shell_refusal};
     let english = I18nCatalog::default();
     assert_eq!(
         english.text(MsgKey::ShellContinuousBackend),
@@ -85,8 +85,8 @@ fn shell_guidance_is_localized_for_every_refusal_and_ack_state() {
     ] {
         assert_eq!(shell_refusal(error.code()), Some(error));
         assert_eq!(
-            deskdive::cli::ipc_error_exit(error.code()),
-            deskdive::cli::ExitStatusCode::Config
+            lucius::cli::ipc_error_exit(error.code()),
+            lucius::cli::ExitStatusCode::Config
         );
     }
     assert_eq!(shell_refusal("shell_relay_unknown"), None);
@@ -116,7 +116,7 @@ fn shell_guidance_is_localized_for_every_refusal_and_ack_state() {
 fn system_language_survives_restart_and_ipc_fallback_without_changing_speech() {
     use clap::Parser;
     use crossterm::event::KeyCode::{Char, Down, Enter, Home};
-    use deskdive::{
+    use lucius::{
         cli::Cli,
         daemon::{IpcRequest, IpcResponse},
         tui::{Action, Console, detect_config},
@@ -140,7 +140,7 @@ kind='whisper'
     .unwrap();
     let open = || {
         let cfg = detect_config(&path).unwrap().unwrap();
-        let hud = Cli::parse_from(["deskdive", "ui"]).hud_options(&cfg);
+        let hud = Cli::parse_from(["lucius", "ui"]).hud_options(&cfg);
         Console::open(&path, dir.path(), cfg, &hud)
     };
     let mut app = open();
@@ -196,7 +196,7 @@ kind='whisper'
 
 #[test]
 fn ipc_unknown_locale_falls_back_only_in_received_snapshots() {
-    use deskdive::{
+    use lucius::{
         control::{PauseCause, ReviewRejection},
         daemon::IpcResponse,
     };
@@ -224,7 +224,7 @@ fn ipc_unknown_locale_falls_back_only_in_received_snapshots() {
 
 #[test]
 fn ipc_locale_updates_accept_known_tags_or_no_change() {
-    use deskdive::daemon::RuntimeSettingsPatch;
+    use lucius::daemon::RuntimeSettingsPatch;
 
     let decode = |patch| {
         let bytes = rmp_serde::to_vec_named(&patch).unwrap();
@@ -246,7 +246,7 @@ fn ipc_locale_updates_accept_known_tags_or_no_change() {
 #[test]
 fn shaped_prompts_resize_and_wrap_without_losing_text() {
     use cosmic_text::{FontSystem, fontdb};
-    use deskdive::i18n::{measure_button_size, measure_width, wrap_text};
+    use lucius::i18n::{measure_button_size, measure_width, wrap_text};
     let mut font_sets = vec![
         FontSystem::new(),
         FontSystem::new_with_locale_and_db("en".into(), fontdb::Database::new()),
@@ -294,7 +294,7 @@ fn shaped_prompts_resize_and_wrap_without_losing_text() {
 
 #[test]
 fn prices_respect_cache_modalities_and_unknown_routes() {
-    use deskdive::telemetry::pricing::format_cost;
+    use lucius::telemetry::pricing::format_cost;
     let usage = Usage {
         input_tokens: 1000,
         cached_input_tokens: 400,
@@ -614,13 +614,13 @@ fn ollama_modality_only_totals_and_real_savings_survive_ledger_round_trip() {
 fn rtx4090_example_configs_parse_cleanly() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     for rel in [
-        "examples/rtx4090/omni/deskdive.toml",
-        "examples/rtx4090/http/deskdive.toml",
+        "examples/rtx4090/omni/lucius.toml",
+        "examples/rtx4090/http/lucius.toml",
     ] {
         let path = root.join(rel);
         let source =
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read {rel}: {e}"));
-        deskdive::config::AppConfig::from_toml_str(&source)
+        lucius::config::AppConfig::from_toml_str(&source)
             .unwrap_or_else(|e| panic!("failed to parse {rel}: {e}"));
     }
 }

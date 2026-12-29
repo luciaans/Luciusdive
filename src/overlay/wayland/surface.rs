@@ -556,10 +556,10 @@ impl Surface {
         let wl = shell.compositor.create_surface(&shell.qh, ());
         let configure = Arc::new(Mutex::new(Configure::default()));
         let namespace = match role {
-            Role::Canvas => "deskdive-canvas",
-            Role::Pill => "deskdive-pill",
-            Role::Companion => "deskdive-companion",
-            Role::Panel => "deskdive-panel",
+            Role::Canvas => "lucius-canvas",
+            Role::Pill => "lucius-pill",
+            Role::Companion => "lucius-companion",
+            Role::Panel => "lucius-panel",
         };
         // On niri a fullscreen application can cover the top layer. Keep
         // annotations and controls visible together on the overlay layer.

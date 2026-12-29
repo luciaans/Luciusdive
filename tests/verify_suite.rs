@@ -4,7 +4,12 @@ pub mod fixture;
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use futures::{
+    FutureExt, StreamExt,
+    future::BoxFuture,
+    stream::{self, BoxStream},
+};
+use lucius::{
     bench,
     desktop::{
         Capabilities, CaptureRequest, DesktopBackend, DesktopError, InputEvent, Observation,
@@ -15,11 +20,6 @@ use deskdive::{
         ModelError, NoopDecider, OsPredicate, Output, Pcm, Speech, SpeechEvent, Verdict, motor,
         verify,
     },
-};
-use futures::{
-    FutureExt, StreamExt,
-    future::BoxFuture,
-    stream::{self, BoxStream},
 };
 use std::{
     path::Path,
@@ -58,7 +58,7 @@ fn window(id: &str, title: &str) -> WindowInfo {
 #[cfg(target_os = "linux")]
 mod launch {
     use super::*;
-    use deskdive::{
+    use lucius::{
         control::{Action, Evidence, ResultMsg, SessionState, Update, start_control},
         desktop::{FocusCandidate, InputKind, InterventionSource, win32_plan},
     };
@@ -90,8 +90,8 @@ mod launch {
     impl DesktopBackend for Browser {
         fn preflight<'a>(
             &'a self,
-            target: &'a deskdive::desktop::TargetBinding,
-        ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+            target: &'a lucius::desktop::TargetBinding,
+        ) -> BoxFuture<'a, lucius::desktop::CheckResult> {
             self.io.preflight(target)
         }
 
@@ -200,7 +200,7 @@ mod launch {
         }
     }
 
-    const LOG: &str = "DESKDIVE_TEST_LAUNCH_LOG";
+    const LOG: &str = "LUCIUS_TEST_LAUNCH_LOG";
 
     async fn in_launch_subprocess(expected_targets: &[&str]) -> bool {
         if env::var_os(LOG).is_none() {
@@ -211,7 +211,7 @@ mod launch {
             let launcher = dir.path().join("gtk-launch");
             fs::write(
                 &launcher,
-                "#!/bin/sh\necho \"$1\" >> \"$DESKDIVE_TEST_LAUNCH_LOG\"\n",
+                "#!/bin/sh\necho \"$1\" >> \"$LUCIUS_TEST_LAUNCH_LOG\"\n",
             )
             .unwrap();
             fs::set_permissions(&launcher, fs::Permissions::from_mode(0o700)).unwrap();
@@ -580,7 +580,7 @@ async fn os_predicates_short_circuit_without_network_and_require_real_evidence()
 
 #[tokio::test]
 async fn pixel_change_hashes_only_the_requested_desktop_roi_and_requires_stable_geometry() {
-    let roi = deskdive::desktop::Rect {
+    let roi = lucius::desktop::Rect {
         x: -150,
         y: 70,
         width: 101,
@@ -629,7 +629,7 @@ async fn automatic_target_changes_are_unverified_even_with_a_distant_status_chan
         config.model = Some("vision".into());
         let verifier = verify::build(&config, None).unwrap();
         let mut input = check(None);
-        input.target_roi = Some(deskdive::desktop::Rect {
+        input.target_roi = Some(lucius::desktop::Rect {
             x: -150,
             y: 70,
             width: 101,
@@ -701,9 +701,9 @@ async fn automatic_target_changes_are_unverified_even_with_a_distant_status_chan
 
 #[tokio::test]
 async fn aggregate_verifies_the_effective_roi_locally_and_forwards_it_only_when_uncertain() {
-    use deskdive::models::routing::{RoutingConfig, build_models};
+    use lucius::models::routing::{RoutingConfig, build_models};
 
-    let roi = deskdive::desktop::Rect {
+    let roi = lucius::desktop::Rect {
         x: -150,
         y: 70,
         width: 101,
@@ -1204,7 +1204,7 @@ async fn named_grounder_comparison_reuses_a_real_frame_and_keeps_results_separat
         grounders: &[("one", &*a), ("two", &*b)],
         targets: &[bench::GroundingCase {
             query: "Left edge".into(),
-            expected: deskdive::desktop::NormPoint { x: 0., y: 0.5 },
+            expected: lucius::desktop::NormPoint { x: 0., y: 0.5 },
             tolerance_px: 1.,
         }],
     };
@@ -1234,7 +1234,7 @@ async fn invalid_ground_truth_is_rejected_before_capturing_or_writing_reports() 
     let desktop = TestDesktop::default();
     let bad = bench::GroundingCase {
         query: "Line".into(),
-        expected: deskdive::desktop::NormPoint { x: 1., y: 0.2 },
+        expected: lucius::desktop::NormPoint { x: 1., y: 0.2 },
         tolerance_px: f64::NAN,
     };
     let options = bench::BenchOptions {
@@ -1297,7 +1297,7 @@ async fn cancelling_systemone_while_waiting_for_a_response_stops_the_request() {
 
 #[test]
 fn frame_gate_compares_against_the_acknowledged_scene() {
-    use deskdive::{
+    use lucius::{
         desktop::{MonitorInfo, Rect},
         frame::{FrameGate, FrameReason},
     };
@@ -1357,7 +1357,7 @@ fn frame_gate_compares_against_the_acknowledged_scene() {
 async fn distant_equal_luma_edit_cannot_confirm_the_blinking_target() {
     let mut input = check(None);
     let bounds = input.before.bounds;
-    input.target_roi = Some(deskdive::desktop::Rect {
+    input.target_roi = Some(lucius::desktop::Rect {
         width: 60,
         ..bounds
     });
@@ -1376,7 +1376,7 @@ async fn distant_equal_luma_edit_cannot_confirm_the_blinking_target() {
 
 #[tokio::test]
 async fn cloud_roi_resolves_caret_jitter_and_transitions_locally() {
-    use deskdive::frame::{FrameGate, RoiComparison};
+    use lucius::frame::{FrameGate, RoiComparison};
     let mut input = check(None);
     let roi = input.before.bounds;
     let gate = FrameGate::default();
@@ -1416,7 +1416,7 @@ async fn cloud_roi_resolves_caret_jitter_and_transitions_locally() {
         gate.compare_roi(
             &input.before,
             &input.after,
-            deskdive::desktop::Rect {
+            lucius::desktop::Rect {
                 x: roi.x - 1,
                 ..roi
             }
@@ -1429,7 +1429,7 @@ async fn cloud_roi_resolves_caret_jitter_and_transitions_locally() {
 
 #[test]
 fn dirty_bounds_cover_the_source_bin_on_a_scaled_capture() {
-    use deskdive::frame::{FrameGate, FrameSignature};
+    use lucius::frame::{FrameGate, FrameSignature};
     let mut obs = observation(1);
     obs.bounds.width = 600;
     obs.bounds.height = 320;
@@ -1451,7 +1451,7 @@ fn dirty_bounds_cover_the_source_bin_on_a_scaled_capture() {
 
 #[tokio::test]
 async fn explicit_max_size_preserves_one_observation_native_geometry_and_pointer() {
-    use deskdive::{
+    use lucius::{
         control::{ControlConfig, start_control},
         desktop::{FakeDesktop, MonitorInfo, Rect},
         host::{ExternalHost, ExternalReply, ExternalRequest, LocalHost, ObserveResult},
@@ -1541,7 +1541,7 @@ async fn explicit_max_size_preserves_one_observation_native_geometry_and_pointer
 
 #[tokio::test]
 async fn decider_backends_bound_history_and_validate_indices() {
-    use deskdive::models::{AddressabilityVerdict, RerankInput, RerankVerdict, decider};
+    use lucius::models::{AddressabilityVerdict, RerankInput, RerankVerdict, decider};
     for (adapter, path) in [
         ("sglang-omni", "/v1/chat/completions"),
         ("ollama", "/api/chat"),
@@ -1608,7 +1608,7 @@ async fn decider_backends_bound_history_and_validate_indices() {
 
 #[tokio::test]
 async fn injected_decider_receives_frames_only_after_local_evidence_runs_out() {
-    use deskdive::models::LocalDecider;
+    use lucius::models::LocalDecider;
     let verifier = verify::build_with_decider(Arc::new(LocalDecider::default()), None);
     let input = check(Some(OsPredicate::ClipboardMatches {
         expected_digest: 1,
@@ -1626,7 +1626,7 @@ async fn injected_decider_receives_frames_only_after_local_evidence_runs_out() {
 
 #[tokio::test]
 async fn composite_decider_only_sends_ambiguous_evidence() {
-    use deskdive::models::{RerankInput, RerankVerdict, VerifyFramesInput, decider};
+    use lucius::models::{RerankInput, RerankVerdict, VerifyFramesInput, decider};
     let (url, requests) = fixture::http(vec![
         json!({"verdict":"selected","index":1}),
         systemone(0.8, 0.1),
@@ -1671,7 +1671,7 @@ async fn composite_decider_only_sends_ambiguous_evidence() {
 #[tokio::test]
 async fn paid_decider_rejects_exhausted_budget_cancellation_and_oversized_input_before_connecting()
 {
-    use deskdive::models::{BudgetGuard, decider};
+    use lucius::models::{BudgetGuard, decider};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let d = decider::build(
         &profile(
@@ -1729,7 +1729,7 @@ async fn visual_verification_bounds_the_entire_http_response() {
 
 #[test]
 fn dependent_evidence_requires_current_clean_delivery_and_fresh_capture() {
-    use deskdive::{
+    use lucius::{
         control::RefusalCode::{ObservationExpired, StaleContext, StreamStalled},
         desktop::{
             ObservationIndex, ObservationRef, ObservationStamp, Rect,
@@ -1891,7 +1891,7 @@ fn dependent_evidence_requires_current_clean_delivery_and_fresh_capture() {
 
 #[test]
 fn retained_task_verdicts_survive_conversation_eviction_and_memory_reload() {
-    use deskdive::{
+    use lucius::{
         config::{MemoryRevision, MemorySnapshot},
         context::{SessionContext, TaskRecord},
         control::{
@@ -1960,7 +1960,7 @@ fn retained_task_verdicts_survive_conversation_eviction_and_memory_reload() {
 #[cfg(target_os = "linux")]
 mod w34_native_settlement {
     use super::*;
-    use deskdive::{
+    use lucius::{
         control::{
             DispatchDisposition, HeldInputState, ResultMsg, Update, VerificationDisposition,
             start_control,
@@ -2017,7 +2017,7 @@ mod w34_native_settlement {
 
     #[tokio::test]
     async fn drag_binds_the_drop_window_at_admission_and_dispatch() {
-        use deskdive::{
+        use lucius::{
             control::Action,
             desktop::{CheckResult, TargetBinding, WindowIdentity},
         };
@@ -2116,7 +2116,7 @@ mod w34_native_settlement {
 
     #[tokio::test]
     async fn denied_actions_cover_resolved_paste_chords_and_literal_text() {
-        use deskdive::control::policy::ActionClass;
+        use lucius::control::policy::ActionClass;
 
         for (target, class) in [("", ActionClass::Key), ("contents", ActionClass::Text)] {
             let io = Arc::new(support::Harness::default());
@@ -2213,7 +2213,7 @@ mod w34_native_settlement {
             assert!(io.goals.lock().unwrap().iter().any(|goal| matches!(goal, MotorGoal::Locate { query: Target::Query(query) } | MotorGoal::Click { query: Target::Query(query), .. } if query == "Save")));
             let (dispatched_id, primitive) = io.applied.lock().unwrap()[0].clone();
             assert_eq!(io.applied.lock().unwrap().len(), 1);
-            let bounds = deskdive::desktop::Rect {
+            let bounds = lucius::desktop::Rect {
                 x: -20,
                 y: 10,
                 width: 640,
@@ -2293,7 +2293,7 @@ mod w34_native_settlement {
 #[cfg(target_os = "linux")]
 mod w34_adapter_settlement {
     use super::*;
-    use deskdive::{
+    use lucius::{
         config::{ExternalSurfaceSettings, SurfaceSource},
         control::{
             Action, DispatchDisposition, HeldInputs, RefusalCode, StepRef, Update,

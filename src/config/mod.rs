@@ -62,7 +62,7 @@ pub fn default_config_dir() -> Option<PathBuf> {
 }
 
 fn config_dir(home: &Path) -> PathBuf {
-    home.join(".config").join("deskdive")
+    home.join(".config").join("lucius")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,7 +130,7 @@ fn load_default(
     let dir = config_dir(home);
     private_fs::reject_link(&home.join(".config")).map_err(read_error)?;
     private_fs::reject_link(&dir).map_err(read_error)?;
-    let path = dir.join("deskdive.toml");
+    let path = dir.join("lucius.toml");
     let config = match private_fs::reject_link(&path).map_err(read_error)? {
         Some(_) => LoadedConfig::read(&path)?,
         None => LoadedConfig::default(),

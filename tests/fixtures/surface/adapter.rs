@@ -3,7 +3,8 @@
 //! fixture-only plan file controls its virtual clock and injected failures;
 //! nothing in that file is sent to Owner as an operation.
 use super::WAIT;
-use deskdive::{
+use futures::{future::BoxFuture, stream::BoxStream};
+use lucius::{
     config::ExternalSurfaceSettings,
     control::{HeldInputState, HeldInputs, RefusalCode, StepRef},
     desktop::{
@@ -23,7 +24,6 @@ use deskdive::{
         },
     },
 };
-use futures::{future::BoxFuture, stream::BoxStream};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -142,7 +142,7 @@ pub fn worker_command(directory: &Path, case: &str) -> (String, Vec<String>) {
             "/bin/sh".into(),
             vec![
                 "-c".into(),
-                "DESKDIVE_FIXTURE_DIR=\"$2\" DESKDIVE_FIXTURE_CASE=\"$3\" exec \"$1\" --exact fixtures::adapter::wire_worker --ignored --nocapture 2>&1 1>/dev/null".into(),
+                "LUCIUS_FIXTURE_DIR=\"$2\" LUCIUS_FIXTURE_CASE=\"$3\" exec \"$1\" --exact fixtures::adapter::wire_worker --ignored --nocapture 2>&1 1>/dev/null".into(),
                 "fixture".into(),
                 exe,
                 dir,
@@ -163,7 +163,7 @@ pub fn worker_command(directory: &Path, case: &str) -> (String, Vec<String>) {
                 "/D".into(),
                 "/C".into(),
                 format!(
-                    "set DESKDIVE_FIXTURE_DIR={dir}&&set DESKDIVE_FIXTURE_CASE={case}&&cd /d {exe_dir}&&.\\{exe_name} --exact fixtures::adapter::wire_worker --ignored --nocapture 2>&1 1>NUL"
+                    "set LUCIUS_FIXTURE_DIR={dir}&&set LUCIUS_FIXTURE_CASE={case}&&cd /d {exe_dir}&&.\\{exe_name} --exact fixtures::adapter::wire_worker --ignored --nocapture 2>&1 1>NUL"
                 ),
             ],
         )
@@ -189,7 +189,7 @@ impl WireAdapter {
         };
         let target = File::create(dir.path().join("target.lock")).unwrap();
         let backend =
-            AdapterDesktop::launch(&settings, deskdive::control::MAX_RENEWABLE_HOLD_MS, target)
+            AdapterDesktop::launch(&settings, lucius::control::MAX_RENEWABLE_HOLD_MS, target)
                 .await
                 .expect("real adapter handshake");
         let desktop = Arc::new(ExternalProbe {
@@ -332,7 +332,7 @@ impl DesktopBackend for ExternalProbe {
         &'a self,
         _: &'a str,
         _: CancellationToken,
-    ) -> BoxFuture<'a, Result<deskdive::control::DispatchDisposition, DesktopError>> {
+    ) -> BoxFuture<'a, Result<lucius::control::DispatchDisposition, DesktopError>> {
         self.native_attempts.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { Err(DesktopError::Preflight(RefusalCode::InputUnavailable)) })
     }
@@ -744,8 +744,8 @@ impl Worker {
 #[test]
 #[ignore = "fixture subprocess entrypoint; launched by the acceptance gates"]
 fn wire_worker() {
-    let dir = PathBuf::from(std::env::var_os("DESKDIVE_FIXTURE_DIR").unwrap());
-    let case = std::env::var("DESKDIVE_FIXTURE_CASE").unwrap();
+    let dir = PathBuf::from(std::env::var_os("LUCIUS_FIXTURE_DIR").unwrap());
+    let case = std::env::var("LUCIUS_FIXTURE_CASE").unwrap();
     if case == "adapter" {
         let mut worker = Worker {
             dir,

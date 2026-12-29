@@ -315,9 +315,9 @@ pub(super) async fn reconcile_foreground(
     work.ctx.deadline = work
         .ctx
         .deadline
-        .min(receipt.completed_at + Duration::from_secs(5));
+        .min(receipt.completed_at + Duration::from_millis(1200));
     let poll = || async {
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(80)).await;
         Ok::<_, DesktopError>(())
     };
     let id = loop {
@@ -383,6 +383,32 @@ pub(super) async fn reconcile_foreground(
             activated = true;
         }
     }
+}
+
+#[cfg(windows)]
+pub(super) fn close_window_ids(ids: &[String]) -> Result<usize, ControlError> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    let mut closed = 0;
+    for raw in ids {
+        let trimmed = raw.trim();
+        let value = trimmed
+            .strip_prefix("0x")
+            .or_else(|| trimmed.strip_prefix("0X"))
+            .and_then(|hex| usize::from_str_radix(hex, 16).ok())
+            .or_else(|| trimmed.parse::<usize>().ok());
+        if let Some(addr) = value
+            && addr != 0
+            && unsafe { PostMessageW(addr as _, WM_CLOSE, 0, 0) } != 0
+        {
+            closed += 1;
+        }
+    }
+    Ok(closed)
+}
+
+#[cfg(not(windows))]
+pub(super) fn close_window_ids(_ids: &[String]) -> Result<usize, ControlError> {
+    Err(DesktopError::Unavailable("close_app is only supported on Windows".into()).into())
 }
 
 pub(super) async fn dispatch(
@@ -516,11 +542,11 @@ fn launcher(intent: &str, target: &str) -> Result<Command, ControlError> {
         if intent == "focus_window" {
             command = Command::new("powershell.exe");
             command.env_remove("PSModulePath");
-            command.env("DESKDIVE_FOCUS", target).args([
+            command.env("LUCIUS_FOCUS", target).args([
                 "-NoProfile",
                 "-NonInteractive",
                 "-Command",
-                "if (!(New-Object -ComObject WScript.Shell).AppActivate($env:DESKDIVE_FOCUS)) { exit 1 }",
+                "if (!(New-Object -ComObject WScript.Shell).AppActivate($env:LUCIUS_FOCUS)) { exit 1 }",
             ]);
         } else {
             return Err(ControlError::InvalidRequest(

@@ -8,7 +8,7 @@
 services:
   vllm-omni:
     image: vllm/vllm-omni@${VLLM_OMNI_DIGEST:?pin image digest sha256:... before offline replay}
-    container_name: deskdive-rtx4090-vllm-omni
+    container_name: lucius-rtx4090-vllm-omni
     network_mode: host
     restart: unless-stopped
     gpus: all

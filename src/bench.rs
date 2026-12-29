@@ -1131,7 +1131,7 @@ async fn measure_vla(
     trace.delivered_frames
 }
 
-// DeskDive's local OS-GUI-20 script. Exercise the full control path in five
+// Lucius's local OS-GUI-20 script. Exercise the full control path in five
 // regions without typing, clicking or launching applications.
 fn gui_tasks() -> impl Iterator<Item = (&'static str, Action)> {
     [

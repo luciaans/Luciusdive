@@ -8,9 +8,9 @@ pub const STATUS_EDITING: &str = "Type a command...";
 pub const STATUS_TERMINATED: &str = "Stopped";
 pub const BTN_STOP: &str = "Stop";
 pub const BTN_RESUME: &str = "Resume";
-pub const PLACEHOLDER_INPUT: &str = "Ask DeskDive to do something...";
+pub const PLACEHOLDER_INPUT: &str = "Ask Lucius to do something...";
 pub const HINT_DOUBLE_ESC: &str = "Double-Esc to stop";
-pub const ERR_MISSING_ENV: &str = "Missing environment variable {} for profile '{}'. Set it in your shell or ~/.config/deskdive/env.";
+pub const ERR_MISSING_ENV: &str = "Missing environment variable {} for profile '{}'. Set it in your shell or ~/.config/lucius/env.";
 pub const ERR_MCP_BLOCKED: &str = "Action rejected: session is currently {}.";
 pub const ERR_REVIEW_UNAVAILABLE: &str =
     "Action requires local confirmation, which is unavailable on the active overlay.";

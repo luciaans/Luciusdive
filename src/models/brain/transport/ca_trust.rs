@@ -12,7 +12,7 @@ use tokio::{
 
 const CA: &[u8] = include_bytes!("../../../../tests/fixtures/tls/ca.pem.fixture");
 const TEST_HOST: &str = "localhost";
-const CHILD: &str = "DESKDIVE_CA_TRUST_CHILD";
+const CHILD: &str = "LUCIUS_CA_TRUST_CHILD";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Trust {

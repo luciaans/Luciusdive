@@ -4,7 +4,7 @@ import os
 import struct
 import sys
 
-assert sys.argv[1:] == ["--deskdive-pipewire-capture", "target-object=777"]
+assert sys.argv[1:] == ["--lucius-pipewire-capture", "target-object=777"]
 mode = os.read(3, 1)
 for seq in range(7):
     assert sys.stdin.buffer.read(12) == struct.pack(">IQ", 8, seq)

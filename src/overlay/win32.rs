@@ -46,7 +46,7 @@ use crate::desktop::win32::{
 };
 use crate::desktop::win32_plan::live_region::{Announcement, labels};
 
-const CLASS: PCWSTR = w!("DeskDive.Layer");
+const CLASS: PCWSTR = w!("Lucius.Layer");
 
 fn backend(error: io::Error) -> OverlayError {
     OverlayError::Backend(error.to_string())
@@ -120,7 +120,7 @@ struct LiveRegion {
 
 impl LiveRegion {
     fn new() -> Option<Self> {
-        if std::env::var("DESKDIVE_ANNOUNCE_ANNOTATIONS").as_deref() != Ok("1") {
+        if std::env::var("LUCIUS_ANNOUNCE_ANNOTATIONS").as_deref() != Ok("1") {
             return None;
         }
         let apartment = Apartment::enter().ok()?;
@@ -1205,7 +1205,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires an interactive desktop with DESKDIVE_ANNOUNCE_ANNOTATIONS=1"]
+    #[ignore = "requires an interactive desktop with LUCIUS_ANNOUNCE_ANNOTATIONS=1"]
     fn live_name_tracks_the_displayed_canvas_without_activation() {
         use windows::Win32::{
             System::Variant::VARIANT, UI::Accessibility::AccessibleObjectFromEvent,

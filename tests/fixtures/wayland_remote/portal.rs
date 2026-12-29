@@ -1,6 +1,6 @@
 use super::*;
-use deskdive::desktop::wayland::WaylandDesktop;
 use futures::StreamExt;
+use lucius::desktop::wayland::WaylandDesktop;
 use std::{
     collections::HashMap,
     fs,
@@ -16,7 +16,7 @@ const REMOTE: &str = "org.freedesktop.portal.RemoteDesktop";
 const SESSION: &str = "org.freedesktop.portal.Session";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 const PATH: &str = "/org/freedesktop/portal/desktop/session/test";
-const CHILD: &str = "DESKDIVE_PORTAL_CASE";
+const CHILD: &str = "LUCIUS_PORTAL_CASE";
 type Props = HashMap<String, OwnedVariant>;
 
 fn private_portal(test: &str) -> bool {
@@ -29,7 +29,7 @@ fn private_portal(test: &str) -> bool {
         &config,
         format!(
             r#"<busconfig>
-        <type>session</type><listen>unix:abstract=deskdive-{}</listen><auth>EXTERNAL</auth>
+        <type>session</type><listen>unix:abstract=lucius-{}</listen><auth>EXTERNAL</auth>
         <policy context="default"><allow send_destination="*"/><allow receive_sender="*"/>
         <allow own="org.freedesktop.portal.Desktop"/></policy>
     </busconfig>"#,
@@ -185,7 +185,7 @@ async fn combined_consent_is_ephemeral_and_shutdown_discards_inflight_frames() {
     }
     tokio::time::timeout(Duration::from_secs(6), async {
         let mut service = Service::start().await;
-        let store = deskdive::config::default_config_dir()
+        let store = lucius::config::default_config_dir()
             .unwrap()
             .join("screencast");
         fs::create_dir_all(&store).unwrap();
@@ -267,8 +267,8 @@ async fn combined_consent_is_ephemeral_and_shutdown_discards_inflight_frames() {
 
 #[tokio::test]
 async fn visibility_changes_invalidate_cached_frames_without_starting_a_portal() {
-    use deskdive::config::{BoundariesConfig, PrivacyConfig};
-    use deskdive::desktop::{AppCoverage, Rect};
+    use lucius::config::{BoundariesConfig, PrivacyConfig};
+    use lucius::desktop::{AppCoverage, Rect};
     if private_portal("visibility_changes_invalidate_cached_frames_without_starting_a_portal") {
         return;
     }

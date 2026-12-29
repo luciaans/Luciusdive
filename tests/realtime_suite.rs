@@ -12,7 +12,12 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use deskdive::{
+use futures::{
+    SinkExt, StreamExt, TryStreamExt,
+    channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded},
+    stream,
+};
+use lucius::{
     config::{AppConfig, EnvFileStore},
     control::{
         ExecutionEpoch, PointingCue, ProposalOrigin, RefusalCode, ResultMsg, StepRef, TaskKind,
@@ -25,11 +30,6 @@ use deskdive::{
         RoutePlan, SessionMeter, SpeechEvent, Target, brain::history::EpochId, routing,
     },
     surface::frame::FrameSequence,
-};
-use futures::{
-    SinkExt, StreamExt, TryStreamExt,
-    channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded},
-    stream,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -183,11 +183,11 @@ async fn upgrade(tcp: TcpStream, path: &str, header: Option<&str>) -> Socket {
         let google = req.headers().get("x-goog-api-key");
         match header {
             Some("google") => {
-                assert_eq!(google.unwrap(), "deskdive");
+                assert_eq!(google.unwrap(), "lucius");
                 assert!(auth.is_none());
             }
             Some("bearer") => {
-                assert_eq!(auth.unwrap(), "Bearer deskdive");
+                assert_eq!(auth.unwrap(), "Bearer lucius");
                 assert!(google.is_none());
             }
             _ => assert!(auth.is_none() && google.is_none()),
@@ -201,7 +201,7 @@ async fn upgrade(tcp: TcpStream, path: &str, header: Option<&str>) -> Socket {
 async fn run_model_routes(endpoint: &str) {
     let url = url::Url::parse(endpoint).unwrap();
     assert!(routing::endpoint_reachable(&url).await);
-    deskdive::diagnostics::probe(&url).await.unwrap();
+    lucius::diagnostics::probe(&url).await.unwrap();
     let mut app = AppConfig::from_toml_str(&format!(
         r#"
         version=1
@@ -260,7 +260,7 @@ async fn run_model_routes(endpoint: &str) {
 async fn probes_stay_direct_while_auth_brain_speech_and_dexter_use_connect() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    const ORIGIN: &str = "DESKDIVE_TEST_WS_ORIGIN";
+    const ORIGIN: &str = "LUCIUS_TEST_WS_ORIGIN";
     if let Ok(endpoint) = std::env::var(ORIGIN) {
         return run_model_routes(&endpoint).await;
     }
@@ -838,14 +838,14 @@ fn post_action_continuation_requires_the_current_clean_inference_receipt() {
         now,
         now + Duration::from_secs(10),
     );
-    let baseline = deskdive::models::FrameDelivery {
+    let baseline = lucius::models::FrameDelivery {
         recipient: FrameRecipient::Inference(exchange),
         frame: frame(1),
         source: source(19),
         view: FrameView::Clean,
         acknowledged_baseline: None,
     };
-    let post_action = deskdive::models::FrameDelivery {
+    let post_action = lucius::models::FrameDelivery {
         frame: frame(2),
         source: source(20),
         ..baseline
@@ -855,26 +855,26 @@ fn post_action_continuation_requires_the_current_clean_inference_receipt() {
     assert_eq!(ready(Some(baseline), Some(baseline)), Ok(false));
     assert_eq!(ready(Some(post_action), None), Ok(true));
     for unrelated in [
-        deskdive::models::FrameDelivery {
-            recipient: FrameRecipient::FrameTap(deskdive::host::ClientId(uuid::Uuid::nil())),
+        lucius::models::FrameDelivery {
+            recipient: FrameRecipient::FrameTap(lucius::host::ClientId(uuid::Uuid::nil())),
             ..post_action
         },
-        deskdive::models::FrameDelivery {
+        lucius::models::FrameDelivery {
             view: FrameView::Decorated,
             ..post_action
         },
-        deskdive::models::FrameDelivery {
+        lucius::models::FrameDelivery {
             recipient: FrameRecipient::Inference(ExchangeRef {
                 stream_turn: 2,
                 ..exchange
             }),
             ..post_action
         },
-        deskdive::models::FrameDelivery {
+        lucius::models::FrameDelivery {
             source: source(19),
             ..post_action
         },
-        deskdive::models::FrameDelivery {
+        lucius::models::FrameDelivery {
             frame: frame(3),
             ..post_action
         },
@@ -886,30 +886,30 @@ fn post_action_continuation_requires_the_current_clean_inference_receipt() {
         );
     }
 
-    let unchanged = deskdive::models::FrameDelivery {
+    let unchanged = lucius::models::FrameDelivery {
         acknowledged_baseline: Some(baseline.frame),
         ..post_action
     };
     assert_eq!(ready(Some(unchanged), None), Ok(false));
     assert_eq!(ready(Some(unchanged), Some(baseline)), Ok(true));
     for invalid in [
-        deskdive::models::FrameDelivery {
+        lucius::models::FrameDelivery {
             view: FrameView::Decorated,
             ..baseline
         },
-        deskdive::models::FrameDelivery {
+        lucius::models::FrameDelivery {
             source: ObservationRef {
                 surface_id: 2,
                 ..baseline.source
             },
             ..baseline
         },
-        deskdive::models::FrameDelivery {
+        lucius::models::FrameDelivery {
             acknowledged_baseline: Some(frame(0)),
             ..baseline
         },
-        deskdive::models::FrameDelivery {
-            recipient: FrameRecipient::FrameTap(deskdive::host::ClientId(uuid::Uuid::nil())),
+        lucius::models::FrameDelivery {
+            recipient: FrameRecipient::FrameTap(lucius::host::ClientId(uuid::Uuid::nil())),
             ..baseline
         },
     ] {
@@ -1368,7 +1368,7 @@ async fn local_interruption_is_delivered_before_the_upstream_cancel_write() {
 
 #[tokio::test]
 async fn local_websocket_presets_cancel_and_truncate_at_the_played_item_offset() {
-    use deskdive::{
+    use lucius::{
         audio::{MockAudio, PlaybackPosition},
         control::start_control,
         models::PlaybackPrecision,
@@ -1439,7 +1439,7 @@ async fn local_websocket_presets_cancel_and_truncate_at_the_played_item_offset()
             }),
             "{kind}"
         );
-        use deskdive::audio::AudioBackend;
+        use lucius::audio::AudioBackend;
         assert_eq!(audio.raw_playback_position(), Some(position), "{kind}");
         assert_eq!(audio.heard_prefix(), None, "{kind}");
         assert_eq!(audio.flush_count(), flushes, "{kind}");
@@ -1460,7 +1460,7 @@ async fn fresh_stop_after_barge_in_survives_a_bare_inspect_without_vision() {
 }
 
 async fn stop_after_barge_in(inspect: bool) {
-    use deskdive::control::{SessionState, start_control};
+    use lucius::control::{SessionState, start_control};
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let bundle = models(
@@ -1608,7 +1608,7 @@ async fn silent_local_response_ignores_traffic_and_expires_without_replay() {
 
 #[tokio::test]
 async fn owner_releases_inputs_on_local_model_stall_without_replaying_the_turn() {
-    use deskdive::control::{SessionState, start_control};
+    use lucius::control::{SessionState, start_control};
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let bundle = models(
@@ -1860,7 +1860,7 @@ async fn standard_tool_batch_waits_for_success_returns_every_result_and_retries_
 
 #[tokio::test]
 async fn standard_click_continuation_waits_for_new_or_unchanged_post_action_frame() {
-    use deskdive::{
+    use lucius::{
         control::{Action, Evidence, Update},
         models::Verdict,
     };
@@ -1994,7 +1994,7 @@ async fn aggregate_interrupted_http_array_does_not_retry_a_rejected_call() {
     });
     let (endpoint, server) = fixture::http(vec![json!([{"type":"interrupted"}, rejected])]).await;
     let profile = fixture::profile("aggregate", Some(endpoint));
-    let brain = deskdive::models::aggregate::build(&profile, Some("fixture"))
+    let brain = lucius::models::aggregate::build(&profile, Some("fixture"))
         .unwrap()
         .brain;
     let input = stream::iter([BrainInput::Text("go".into())]).boxed();
@@ -2006,7 +2006,7 @@ async fn aggregate_interrupted_http_array_does_not_retry_a_rejected_call() {
 
 #[tokio::test]
 async fn aggregate_installs_and_retires_a_snapshot_only_after_matching_ack_and_grant() {
-    use deskdive::{
+    use lucius::{
         config::EpochSnapshot,
         models::{
             LifecycleCapabilities, ProfileConfig, aggregate,
@@ -2154,7 +2154,7 @@ async fn aggregate_installs_and_retires_a_snapshot_only_after_matching_ack_and_g
 
 #[tokio::test]
 async fn aggregate_legacy_gateway_returns_typed_unsupported_without_lifecycle_upload() {
-    use deskdive::{
+    use lucius::{
         config::EpochSnapshot,
         models::{
             LifecycleOperation, ProfileConfig, aggregate,

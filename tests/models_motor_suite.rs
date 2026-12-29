@@ -2,12 +2,12 @@
 mod fixture;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use deskdive::{
+use fixture::{ctx, observation, profile, ws};
+use futures::{FutureExt, StreamExt, TryStreamExt, stream};
+use lucius::{
     desktop::{MonitorInfo, MouseButton, NormPoint, Observation, PointerState, Rect, WindowInfo},
     models::{ModelError, Motor, MotorEvent, MotorGoal, MotorStatus, Target, motor},
 };
-use fixture::{ctx, observation, profile, ws};
-use futures::{FutureExt, StreamExt, TryStreamExt, stream};
 use serde_json::json;
 use std::{sync::Arc, time::Duration};
 use tokio::{
@@ -139,7 +139,7 @@ async fn grounding_uses_the_requested_unit_for_unlabelled_points_boxes_and_candi
 
 #[tokio::test]
 async fn grounding_native_formats_use_the_motor_options_and_never_admit_an_action() {
-    use deskdive::{
+    use lucius::{
         config::{AppConfig, EnvFileStore},
         models::routing::build_models_for_app,
     };
@@ -222,7 +222,7 @@ async fn grounding_native_formats_use_the_motor_options_and_never_admit_an_actio
 
 #[tokio::test]
 async fn refinement_crops_native_pixels_maps_back_once_and_only_caches_agreement() {
-    use deskdive::config::GroundingRefineMode;
+    use lucius::config::GroundingRefineMode;
     let (endpoint, requests) = fixture::http(vec![
         json!({"point":[500,500]}),
         json!({"point":[1000,1000]}),
@@ -278,7 +278,7 @@ async fn refinement_crops_native_pixels_maps_back_once_and_only_caches_agreement
 
 #[tokio::test]
 async fn right_edge_refinement_retains_the_label_and_rejects_a_sibling_control() {
-    use deskdive::config::GroundingRefineMode;
+    use lucius::config::GroundingRefineMode;
     let (endpoint, requests) = fixture::http(vec![
         json!({"point":[950,500]}),
         json!({"point":[950,1000]}),
@@ -672,7 +672,7 @@ async fn cancellation_aborts_http_in_flight_and_deadlines_bound_waits_for_input(
 
 #[tokio::test]
 async fn bench_counts_validated_frame_acknowledgements_separately_from_offers() {
-    use deskdive::{bench, desktop::FakeDesktop, models::routing::build_models};
+    use lucius::{bench, desktop::FakeDesktop, models::routing::build_models};
     let desktop = FakeDesktop::with_monitors(vec![MonitorInfo {
         id: "primary".into(),
         bounds: Rect {
@@ -1748,7 +1748,7 @@ async fn grounding_publishes_ambiguous_points_in_source_order_without_guessing()
 
 #[tokio::test]
 async fn identical_crops_keep_swapped_candidates_uncached_in_provider_order() {
-    use deskdive::models::GroundingCandidate;
+    use lucius::models::GroundingCandidate;
 
     let left = json!({"label":"Save","point":[0,0],"bounds":[0,0,200,200]});
     let right = json!({"label":"Save","point":[1000,1000],"bounds":[800,800,1000,1000]});
@@ -1805,7 +1805,7 @@ async fn grounding_reserves_only_cache_misses_and_respects_cancellation_budget()
             .try_collect::<Vec<_>>()
     };
     run("Save", context.clone()).await.unwrap();
-    context.budget = Some(deskdive::models::BudgetGuard::new(|| true));
+    context.budget = Some(lucius::models::BudgetGuard::new(|| true));
     run("Save", context.clone()).await.unwrap();
     assert!(matches!(
         run("Print", context).await,

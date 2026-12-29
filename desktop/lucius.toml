@@ -1,0 +1,219 @@
+version = 2
+
+[ui]
+hud_style = "tray-only"
+hud_anchor = "top-right"
+locale = "en"
+
+[routing]
+prompt_target = "agent_shell"
+speech = "disabled"
+brain = "disabled"
+decide = "local"
+motor = "direct"
+verify = "os"
+
+[shell]
+selected = "agy"
+timeout_secs = 900
+
+[shells.agy]
+kind = "agy"
+desktop = "required"
+route = "native"
+
+[control]
+task_kind = "run"
+pacing = "fast"
+
+[session_events]
+enabled = true
+
+[aliases.apps.discord]
+windows = "com.squirrel.Discord.Discord"
+
+[aliases.apps.calculator]
+windows = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"
+
+[aliases.apps.notepad]
+windows = "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"
+
+[aliases.apps.chrome]
+windows = "Chrome"
+
+[aliases.apps.brave]
+windows = "Brave"
+
+[aliases.apps.edge]
+windows = "MSEdge"
+
+[aliases.apps.spotify]
+windows = "Spotify"
+
+[aliases.apps.vscode]
+windows = "Code.exe"
+
+[aliases.apps.explorer]
+windows = "Microsoft.Windows.Explorer"
+
+[aliases.apps.taskmgr]
+windows = "Taskmgr.exe"
+
+[aliases.apps.settings]
+windows = "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel"
+
+[aliases.apps.terminal]
+windows = "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"
+
+[aliases.apps.paint]
+windows = "Microsoft.Paint_8wekyb3d8bbwe!App"
+
+[aliases.apps.snipping]
+windows = "Microsoft.ScreenSketch_8wekyb3d8bbwe!App"
+
+[aliases.apps.store]
+windows = "Microsoft.WindowsStore_8wekyb3d8bbwe!App"
+
+[aliases.apps.steam]
+windows = "Steam"
+
+[aliases.apps.roblox]
+windows = "com.Roblox.Player"
+
+[aliases.apps.word]
+windows = "Microsoft.Office.WINWORD.EXE.15"
+
+[aliases.apps.excel]
+windows = "Microsoft.Office.EXCEL.EXE.15"
+
+[aliases.phrases]
+"gulir ke bawah" = { action = "scroll_down" }
+"gulir ke atas" = { action = "scroll_up" }
+"scroll ke bawah" = { action = "scroll_down" }
+"scroll ke atas" = { action = "scroll_up" }
+"halaman berikutnya" = { action = "page_down" }
+"halaman sebelumnya" = { action = "page_up" }
+"hapus anotasi" = { action = "clear" }
+"buka youtube" = { open_url = "https://www.youtube.com/" }
+"buka google" = { open_url = "https://www.google.com/" }
+"buka discord" = { launch_app = "discord" }
+"coba buka discord" = { launch_app = "discord" }
+"tolong buka discord" = { launch_app = "discord" }
+"open discord" = { launch_app = "discord" }
+"open the discord" = { launch_app = "discord" }
+"fokus discord" = { focus_window = "discord" }
+"buka kalkulator" = { launch_app = "calculator" }
+"coba buka kalkulator" = { launch_app = "calculator" }
+"tolong buka kalkulator" = { launch_app = "calculator" }
+"open calculator" = { launch_app = "calculator" }
+"open kalkulator" = { launch_app = "calculator" }
+"buka calculator" = { launch_app = "calculator" }
+"open the calculator" = { launch_app = "calculator" }
+"buka notepad" = { launch_app = "notepad" }
+"coba buka notepad" = { launch_app = "notepad" }
+"tolong buka notepad" = { launch_app = "notepad" }
+"open notepad" = { launch_app = "notepad" }
+"open the notepad" = { launch_app = "notepad" }
+"buka chrome" = { launch_app = "chrome" }
+"buka google chrome" = { launch_app = "chrome" }
+"coba buka chrome" = { launch_app = "chrome" }
+"open chrome" = { launch_app = "chrome" }
+"open google chrome" = { launch_app = "chrome" }
+"open the chrome" = { launch_app = "chrome" }
+"buka brave" = { launch_app = "brave" }
+"coba buka brave" = { launch_app = "brave" }
+"open brave" = { launch_app = "brave" }
+"open the brave" = { launch_app = "brave" }
+"buka edge" = { launch_app = "edge" }
+"buka microsoft edge" = { launch_app = "edge" }
+"open edge" = { launch_app = "edge" }
+"open the edge" = { launch_app = "edge" }
+"buka spotify" = { launch_app = "spotify" }
+"coba buka spotify" = { launch_app = "spotify" }
+"open spotify" = { launch_app = "spotify" }
+"open the spotify" = { launch_app = "spotify" }
+"buka vscode" = { launch_app = "vscode" }
+"buka vs code" = { launch_app = "vscode" }
+"buka visual studio code" = { launch_app = "vscode" }
+"open vscode" = { launch_app = "vscode" }
+"open vs code" = { launch_app = "vscode" }
+"open visual studio code" = { launch_app = "vscode" }
+"buka explorer" = { launch_app = "explorer" }
+"buka file explorer" = { launch_app = "explorer" }
+"open explorer" = { launch_app = "explorer" }
+"open file explorer" = { launch_app = "explorer" }
+"open task manager" = { launch_app = "taskmgr" }
+"open the task manager" = { launch_app = "taskmgr" }
+"buka task manager" = { launch_app = "taskmgr" }
+"open settings" = { launch_app = "settings" }
+"open the settings" = { launch_app = "settings" }
+"buka settings" = { launch_app = "settings" }
+"buka pengaturan" = { launch_app = "settings" }
+"open terminal" = { launch_app = "terminal" }
+"open the terminal" = { launch_app = "terminal" }
+"buka terminal" = { launch_app = "terminal" }
+"open paint" = { launch_app = "paint" }
+"buka paint" = { launch_app = "paint" }
+"open snipping tool" = { launch_app = "snipping" }
+"open microsoft store" = { launch_app = "store" }
+"open store" = { launch_app = "store" }
+"open steam" = { launch_app = "steam" }
+"buka steam" = { launch_app = "steam" }
+"open roblox" = { launch_app = "roblox" }
+"buka roblox" = { launch_app = "roblox" }
+"open word" = { launch_app = "word" }
+"buka word" = { launch_app = "word" }
+"open excel" = { launch_app = "excel" }
+"buka excel" = { launch_app = "excel" }
+"close discord" = { close_app = "Discord" }
+"close the discord" = { close_app = "Discord" }
+"tutup discord" = { close_app = "Discord" }
+"close calculator" = { close_app = "Calculator" }
+"close the calculator" = { close_app = "Calculator" }
+"close kalkulator" = { close_app = "Calculator" }
+"tutup kalkulator" = { close_app = "Calculator" }
+"close notepad" = { close_app = "Notepad" }
+"close the notepad" = { close_app = "Notepad" }
+"tutup notepad" = { close_app = "Notepad" }
+"close chrome" = { close_app = "Chrome" }
+"close google chrome" = { close_app = "Chrome" }
+"close the chrome" = { close_app = "Chrome" }
+"tutup chrome" = { close_app = "Chrome" }
+"close brave" = { close_app = "Brave" }
+"close the brave" = { close_app = "Brave" }
+"tutup brave" = { close_app = "Brave" }
+"close edge" = { close_app = "Edge" }
+"close the edge" = { close_app = "Edge" }
+"tutup edge" = { close_app = "Edge" }
+"close spotify" = { close_app = "Spotify" }
+"close the spotify" = { close_app = "Spotify" }
+"tutup spotify" = { close_app = "Spotify" }
+"close vscode" = { close_app = "Visual Studio Code" }
+"close vs code" = { close_app = "Visual Studio Code" }
+"close visual studio code" = { close_app = "Visual Studio Code" }
+"tutup vscode" = { close_app = "Visual Studio Code" }
+"close explorer" = { close_app = "explorer" }
+"close file explorer" = { close_app = "explorer" }
+"tutup explorer" = { close_app = "explorer" }
+"close task manager" = { close_app = "Task Manager" }
+"close the task manager" = { close_app = "Task Manager" }
+"tutup task manager" = { close_app = "Task Manager" }
+"close settings" = { close_app = "Settings" }
+"close the settings" = { close_app = "Settings" }
+"tutup settings" = { close_app = "Settings" }
+"close terminal" = { close_app = "Terminal" }
+"close the terminal" = { close_app = "Terminal" }
+"tutup terminal" = { close_app = "Terminal" }
+"close paint" = { close_app = "Paint" }
+"tutup paint" = { close_app = "Paint" }
+"close snipping tool" = { close_app = "Snipping Tool" }
+"close store" = { close_app = "Microsoft Store" }
+"close microsoft store" = { close_app = "Microsoft Store" }
+"close steam" = { close_app = "Steam" }
+"tutup steam" = { close_app = "Steam" }
+"close roblox" = { close_app = "Roblox" }
+"tutup roblox" = { close_app = "Roblox" }
+"close word" = { close_app = "Word" }
+"tutup word" = { close_app = "Word" }
+"close excel" = { close_app = "Excel" }
+"tutup excel" = { close_app = "Excel" }

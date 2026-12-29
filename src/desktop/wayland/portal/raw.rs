@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const ARG: &str = "--deskdive-pipewire-capture";
+const ARG: &str = "--lucius-pipewire-capture";
 pub(super) static HELPER_EXE: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn try_run_helper() -> Option<ExitCode> {

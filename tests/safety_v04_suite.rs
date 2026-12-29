@@ -3,7 +3,8 @@ mod protected;
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use futures::{StreamExt, channel::mpsc, future::BoxFuture, stream::BoxStream};
+use lucius::{
     control::*,
     desktop::*,
     host::{Host, LocalHost, ObserveResult},
@@ -11,7 +12,6 @@ use deskdive::{
     overlay::{NoopOverlay, OverlayEvent},
     session_events::{SessionEventStream, SessionFact},
 };
-use futures::{StreamExt, channel::mpsc, future::BoxFuture, stream::BoxStream};
 use std::{
     sync::{Arc, Mutex, atomic::Ordering},
     time::Duration,
@@ -68,8 +68,8 @@ impl DesktopBackend for Desktop {
     }
     fn preflight<'a>(
         &'a self,
-        target: &'a deskdive::desktop::TargetBinding,
-    ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+        target: &'a lucius::desktop::TargetBinding,
+    ) -> BoxFuture<'a, lucius::desktop::CheckResult> {
         self.io.preflight(target)
     }
     fn events(&self) -> BoxStream<'static, Result<InputEvent, DesktopError>> {
@@ -263,7 +263,7 @@ fn text_inputs() -> [Update; 6] {
 
 #[test]
 fn shift_insert_is_protected_entry_for_key_and_hold_on_both_surface_kinds() {
-    use deskdive::control::policy::PolicyAction;
+    use lucius::control::policy::PolicyAction;
     let chord = vec!["sHiFt".into(), "INSERT".into()];
     let hold = HoldSpec {
         inputs: HeldGroup::Keys {
@@ -524,11 +524,9 @@ async fn protected_entry_does_not_publish_proposal_or_admission_capture() {
 
 async fn correlated_action(
     control: &ControlHandle,
-    action: deskdive::host::ExternalAction,
-) -> (deskdive::host::ClientId, deskdive::host::RequestState) {
-    use deskdive::host::{
-        ActRequest, ExternalReply, ExternalRequest as R, RequestId, RequestState,
-    };
+    action: lucius::host::ExternalAction,
+) -> (lucius::host::ClientId, lucius::host::RequestState) {
+    use lucius::host::{ActRequest, ExternalReply, ExternalRequest as R, RequestId, RequestState};
     let local = LocalHost::new(control.clone());
     let host = local.external().unwrap();
     let ExternalReply::Registered(caps) = host.request(R::RegisterClient).await.unwrap() else {
@@ -580,7 +578,7 @@ async fn correlated_action(
 
 #[tokio::test]
 async fn correlated_block_preserves_only_progress_and_refusal_after_a_landed_step() {
-    use deskdive::host::{
+    use lucius::host::{
         ExternalAction, ExternalReply, ExternalRequest as R, RequestId, RequestState,
         SubmissionOutcome,
     };
@@ -691,8 +689,8 @@ async fn late_protected_hold_retires_original_request_before_release_reconciles(
 
 async fn pending_protected_hold(
     early_release: bool,
-) -> (Arc<Desktop>, ControlHandle, deskdive::host::ClientId) {
-    use deskdive::host::ExternalAction;
+) -> (Arc<Desktop>, ControlHandle, lucius::host::ClientId) {
+    use lucius::host::ExternalAction;
     let desktop = Arc::new(Desktop {
         finish_press: Some(Default::default()),
         ..Default::default()
@@ -729,7 +727,7 @@ async fn pending_protected_hold(
 async fn check_protected_handoff(
     desktop: &Desktop,
     control: &ControlHandle,
-    client: deskdive::host::ClientId,
+    client: lucius::host::ClientId,
 ) {
     desktop.finish_press.as_ref().unwrap().notify_one();
     timeout(Duration::from_secs(1), async {
@@ -752,8 +750,8 @@ async fn check_protected_handoff(
     assert!(!desktop.modifier_down.load(Ordering::Relaxed));
 }
 
-async fn assert_hold_retired(control: &ControlHandle, client: deskdive::host::ClientId) {
-    use deskdive::host::{ExternalReply, ExternalRequest, RequestId, RequestState};
+async fn assert_hold_retired(control: &ControlHandle, client: lucius::host::ClientId) {
+    use lucius::host::{ExternalReply, ExternalRequest, RequestId, RequestState};
     let local = LocalHost::new(control.clone());
     assert_eq!(
         local
@@ -851,7 +849,7 @@ async fn protected_hold_waits_for_modifier_reconciliation_and_remembers_the_wind
     let control = desktop.start_with(config(), Arc::new(NoopDecider)).await;
     let _ = correlated_action(
         &control,
-        deskdive::host::ExternalAction::Hold(HoldSpec {
+        lucius::host::ExternalAction::Hold(HoldSpec {
             inputs: HeldGroup::Keys {
                 keys: HeldKeys::One(["Insert".into()]),
                 modifier: Some(Modifier::Shift),
@@ -1066,7 +1064,7 @@ async fn spatial_control() -> (Arc<FakeDesktop>, ControlHandle) {
     let mut cfg = config();
     cfg.boundaries
         .blocked_regions
-        .push(deskdive::config::BlockedRegion {
+        .push(lucius::config::BlockedRegion {
             display: "primary".into(),
             x: 40,
             y: 40,
@@ -1162,7 +1160,7 @@ async fn continuous_move_stops_before_crossing_a_region_between_ticks() {
     // Only the segment joining the ticks crosses it.
     cfg.boundaries
         .blocked_regions
-        .push(deskdive::config::BlockedRegion {
+        .push(lucius::config::BlockedRegion {
             display: "left".into(),
             x: 45,
             y: 48,
@@ -1255,7 +1253,7 @@ async fn monitor_resize_returns_boundary_unresolved_until_the_bound_size_returns
 
 #[tokio::test]
 async fn button_hold_obeys_the_same_spatial_boundaries() {
-    use deskdive::host::{ExternalAction, RequestState};
+    use lucius::host::{ExternalAction, RequestState};
     let (desktop, owner) = spatial_control().await;
     let action = ExternalAction::Hold(HoldSpec {
         duration_ms: 50.try_into().unwrap(),
@@ -1279,8 +1277,8 @@ async fn password_manager_preset_is_display_scoped_and_separate_from_privacy() {
     let left = display("left", -100);
     let right = display("right", 0);
     let desktop = FakeDesktop::with_monitors(vec![left.clone(), right.clone()]).unwrap();
-    let privacy = deskdive::config::PrivacyConfig::default();
-    let mut boundaries = deskdive::config::BoundariesConfig::default();
+    let privacy = lucius::config::PrivacyConfig::default();
+    let mut boundaries = lucius::config::BoundariesConfig::default();
     assert!(boundaries.protect_password_managers);
     desktop.configure_visibility(&privacy).unwrap();
     desktop.configure_boundaries(&boundaries);
@@ -1920,7 +1918,7 @@ async fn excluded_apps_reject_the_full_source_before_roi_or_differential_publica
 
 #[test]
 fn excluded_or_unidentified_application_cannot_start_semantic_traversal() {
-    use deskdive::desktop::semantic::{SnapshotBuilder, SnapshotLimits};
+    use lucius::desktop::semantic::{SnapshotBuilder, SnapshotLimits};
     let binding = FakeDesktop::new().binding().reference;
     let limits = SnapshotLimits {
         nodes: 8,

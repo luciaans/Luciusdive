@@ -88,7 +88,7 @@ impl ShellPipes {
         let queued = Arc::new(AtomicUsize::new(0));
         let outstanding = queued.clone();
         thread::Builder::new()
-            .name("deskdive-agent-input".into())
+            .name("lucius-agent-input".into())
             .spawn(move || {
                 while let Ok((bytes, during_teardown)) = rx.recv() {
                     outstanding.fetch_sub(bytes.len(), Ordering::Relaxed);
