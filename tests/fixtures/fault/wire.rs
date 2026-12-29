@@ -63,7 +63,11 @@ fn feedback(req: &Request, name: &str) -> Value {
 }
 
 fn image(req: &Request) -> image::RgbImage {
-    let data = tail(req)["images"][0].as_str().expect("current JPEG");
+    let data = tail(req)["images"]
+        .as_array()
+        .and_then(|images| images.last())
+        .and_then(Value::as_str)
+        .expect("current JPEG");
     let bytes = STANDARD.decode(data).unwrap();
     image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg)
         .unwrap()
@@ -152,7 +156,14 @@ timeout_secs=5
         let result = feedback(&renewed, refresh);
         assert_eq!(result["status"], "executed", "{result}");
         let current = owner.status().await.unwrap().observation_id.unwrap();
-        assert_eq!(current, old + 1);
+        assert_eq!(result["observation_id"], current, "{result}");
+        if refresh == "wait" {
+            // Loopback inference can sample intermediate frames during the wait.
+            assert!(current > old);
+            assert_eq!(current, io.captures.load(Ordering::SeqCst));
+        } else {
+            assert_eq!(current, old + 1);
+        }
         let decoded = image(&renewed);
         assert_eq!(decoded.dimensions(), (64, 48));
         assert!(decoded.get_pixel(31, 23)[1] > initial.get_pixel(31, 23)[1] + 64);
