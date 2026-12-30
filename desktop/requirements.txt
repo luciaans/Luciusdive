@@ -1,7 +1,7 @@
 # uv venv target/speech --python 3.12
 # uv pip install --python target/speech -r desktop/requirements.txt
 # First run only: download the model once.
-# target/speech/Scripts/python.exe -c "from huggingface_hub import hf_hub_download as d; d('handy-computer/Qwen3-ASR-0.6B-gguf', 'Qwen3-ASR-0.6B-Q8_0.gguf')"
+# target/speech/Scripts/python.exe -c "from huggingface_hub import hf_hub_download as d; d('handy-computer/Qwen3-ASR-1.7B-gguf', 'Qwen3-ASR-1.7B-Q8_0.gguf')"
 av==16.1.0
 numpy==2.6.0
 huggingface_hub==2.8.0

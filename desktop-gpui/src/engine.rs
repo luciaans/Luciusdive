@@ -73,7 +73,7 @@ impl Paths {
             .unwrap_or(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")))
             .to_owned();
         let binary = env::var_os("LUCIUS_BIN").map(PathBuf::from).or_else(|| {
-            ["target/release", "target/debug"]
+            ["", "target/release", "target/debug"]
                 .iter()
                 .map(|dir| root.join(dir).join("lucius.exe"))
                 .find(|path| path.exists())

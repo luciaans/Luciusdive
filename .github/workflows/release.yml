@@ -106,6 +106,9 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked --target x86_64-pc-windows-msvc
 
+      - name: Build the voice widget
+        run: cargo build --release --locked --manifest-path desktop-gpui/Cargo.toml --target x86_64-pc-windows-msvc
+
       - name: Verify unpacked binary size (<= 25 MiB)
         shell: pwsh
         run: |
@@ -212,7 +215,11 @@ jobs:
             if ($bytes -gt 26214400) { exit 1 }
             Copy-Item $unsignedPath "dist/lucius.exe"
           }
-          Compress-Archive -Path "dist/lucius.exe", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "THIRD_PARTY_LICENSES" -DestinationPath "lucius-x86_64-pc-windows-msvc.zip"
+          New-Item -ItemType Directory -Force -Path dist/desktop | Out-Null
+          Copy-Item "desktop-gpui/target/x86_64-pc-windows-msvc/release/lucius-widget.exe" "dist/lucius-widget.exe"
+          Copy-Item "desktop/speech.py", "desktop/requirements.txt", "desktop/lucius.toml" "dist/desktop"
+          Copy-Item "desktop/INSTALL.md" "dist/INSTALL.md"
+          Compress-Archive -Path "dist/lucius.exe", "dist/lucius-widget.exe", "dist/desktop", "dist/INSTALL.md", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "THIRD_PARTY_LICENSES" -DestinationPath "lucius-x86_64-pc-windows-msvc.zip"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
