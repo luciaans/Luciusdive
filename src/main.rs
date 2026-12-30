@@ -427,6 +427,9 @@ async fn launch(
         let _ = control.stop().await;
         return Err("Desktop visibility changed during initialization".into());
     }
+    if auto_hud && !overlay.is_visible_surface() {
+        stderr.line(I18nCatalog::new(hud.locale).text(MsgKey::HudAutoHidden));
+    }
     let caps = desktop.capabilities();
     let mut channels = vec!["Ctrl+C"];
     if matches!(command, Command::Run { .. }) || resident {
@@ -1405,6 +1408,16 @@ async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Re
                 "The attached session uses a different task kind".into(),
             )
             .into());
+        }
+        if cli.hud.is_some() {
+            let status = host.daemon_status().await?;
+            if let Some(state) = status.session.supervision
+                && !state.hud_visible
+            {
+                stderr.line(
+                    I18nCatalog::new(cli.hud_options(&app).locale).text(MsgKey::HudAutoHidden),
+                );
+            }
         }
         let work = async {
             match command {

@@ -12,7 +12,7 @@ use lucius::{
 use serde_json::Value;
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
     sync::Arc,
@@ -904,10 +904,8 @@ fn mcp(home: &Path, level: &str, format: &str) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
+    let mut stdin = child.stdin.take().unwrap();
+    stdin
         .write_all(
             br#"{"jsonrpc":"2.0","id":1,"method":"initialize"}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
@@ -915,7 +913,25 @@ fn mcp(home: &Path, level: &str, format: &str) -> Output {
 "#,
         )
         .unwrap();
-    checked(child.wait_with_output().unwrap())
+    let mut pipe = child.stderr.take().unwrap();
+    let errors = std::thread::spawn(move || {
+        let mut stderr = Vec::new();
+        pipe.read_to_end(&mut stderr).unwrap();
+        stderr
+    });
+    // Closing stdin disconnects the client and drops replies still in flight.
+    let mut pipe = BufReader::new(child.stdout.take().unwrap());
+    let mut stdout = Vec::new();
+    for _ in 0..2 {
+        pipe.read_until(b'\n', &mut stdout).unwrap();
+    }
+    drop(stdin);
+    pipe.read_to_end(&mut stdout).unwrap();
+    checked(Output {
+        status: child.wait().unwrap(),
+        stdout,
+        stderr: errors.join().unwrap(),
+    })
 }
 
 #[test]

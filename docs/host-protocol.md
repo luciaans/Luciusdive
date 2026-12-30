@@ -100,7 +100,7 @@ The host checks the same surface binding, display layout, source bounds, foregro
 
 ### Post-action options
 
-`return_observation` defaults to false. MCP callers can request a fresh image for move, click, scroll, drag, text, key, an actuating block or a workflow. Wait-only requests, inspect, overlays, hold, release and semantic actions cannot request this image. After a crop, obtain a full observation before requesting an automatic image or a workflow. Use `desktop_observe` with `roi` for another crop.
+`return_observation` defaults to false. MCP callers can request a fresh image for move, click, scroll, drag, text, key, `launch_app`, `open_url`, `focus_window`, an actuating block or a workflow. Wait-only requests, inspect, overlays, hold, release and other semantic actions cannot request this image. After a crop, obtain a full observation before requesting an automatic image or a workflow. Use `desktop_observe` with `roi` for another crop.
 
 With `return_observation = false` and no checkpoints, local verification can sample a target region or a 160 by 120 pixel area around a point. The sample never replaces the last full observation. Ambiguous pixels return `applied_unverified` with `retryable: false`. Obtain a fresh observation before acting again. MCP image responses carry text metadata followed by the JPEG, without `structuredContent`.
 

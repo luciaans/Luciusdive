@@ -999,7 +999,7 @@ async fn hold_reservation_is_consumed_once_and_cannot_extend_the_grant() {
 }
 
 #[cfg(test)]
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn slow_entry_probe_never_starves_hold_lease_and_cancels_when_protected() {
     use crate::desktop::{
         Capabilities, CaptureRequest, DesktopError, InputEvent, Primitive, Receipt, TargetBinding,

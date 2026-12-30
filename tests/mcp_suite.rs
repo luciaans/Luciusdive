@@ -2529,7 +2529,7 @@ async fn client_managed_remains_point_only_and_read_only_updates_cannot_request_
         json!({"ready":{"wait":{"secs":0,"nanos":0}}}),
         json!({"ready":{"inspect":{}}}),
         json!({"block":[{"wait":{"ms":0}}]}),
-        json!({"semantic_action":{"intent":"launch_app","target":"Notes","expected_effect":"opened"}}),
+        json!({"semantic_action":{"intent":"close_app","target":"Notes","expected_effect":"closed"}}),
     ] {
         requests.push(call(
             requests.len() as i64 + 1,
