@@ -1308,6 +1308,7 @@ fn tool_schemas() -> Value {
             "type":"object","additionalProperties":false,"properties":{
                 "monitor_id":{"type":"string","minLength":1},
                 "include_image":{"type":"boolean","default":true,"description":"False reads semantics without pixels. Matching view_correlation hints link separate samples and confer no action authority."},
+                "elements":{"type":"boolean","default":false,"description":"List the controls of the foreground window as [id, role, name, x, y], x and y being the center for a normalized point. The JPEG is omitted when the list covers the window. Excludes roi, source, since_observation_id and include_image."},
                 "task_reference":{"type":"string","minLength":1,"description":"With include_image=false, find controls whose names contain this text, ignoring case. Returns up to 12 candidates. Clarify ambiguous matches before acting."},
                 "source":source,
                 "max_size":{"type":"array","items":positive,"minItems":2,"maxItems":2},
@@ -1325,7 +1326,7 @@ fn tool_schemas() -> Value {
                 "sampled_mono_us":{"type":"string","pattern":"^[0-9]+$","description":"For node targets, echo the sampling time of that semantic read."},
                 "request_id":{"type":"string","pattern":"^[0-9]+$","description":"Increasing ID for correlated actions, required for turn and hold controls."},
                 "post_action":{"type":"string","enum":["automatic","client_managed"],"default":"automatic","description":"For point moves, clicks and scrolls, client_managed skips optional verification. Configured boundaries still apply."},
-                "return_observation":{"type":"boolean","default":false,"description":"Return a fresh final JPEG for move, click, scroll, drag, text, key or an actuating block or workflow. A missing image does not undo the action."}
+                "return_observation":{"type":"boolean","default":false,"description":"Return a fresh final JPEG for move, click, scroll, drag, text, key, launch_app, open_url, focus_window or an actuating block or workflow. A missing image does not undo the action."}
             },"additionalProperties":false}},
         {"name":"overlay_annotate","description":"Append shapes on the captured desktop, including in Guide. An empty list clears the canvas.","inputSchema":{
             "type":"object","properties":{"envelope":envelope,"base_revision":number,"request_id":id,"shapes":{"type":"array","items":shape}},"required":["shapes"],"additionalProperties":false}},
@@ -1496,6 +1497,8 @@ fn params<T: DeserializeOwned>(value: Value) -> Result<T, Value> {
 #[serde(deny_unknown_fields)]
 struct Observe {
     include_image: Option<bool>,
+    #[serde(default)]
+    elements: bool,
     task_reference: Option<String>,
     source: Option<ObservationRef>,
     monitor_id: Option<String>,
@@ -1536,6 +1539,17 @@ fn capture_params(args: Value) -> Result<Observe, Value> {
         return Err(error(
             -32602,
             "A nonblank task_reference requires include_image=false",
+        ));
+    }
+    if request.elements
+        && (request.include_image.is_some()
+            || request.roi.is_some()
+            || request.source.is_some()
+            || request.since_observation_id.is_some())
+    {
+        return Err(error(
+            -32602,
+            "elements accepts only monitor_id and max_size",
         ));
     }
     if request.source.is_some()
@@ -1898,9 +1912,13 @@ impl Dispatcher<'_> {
                 .unwrap()
                 .insert(client, session.clone());
         }
-        let result = self
+        let elements = request.elements;
+        let mut result = self
             .observe_for(request, &session, status, caps, handle)
             .await;
+        if let (true, Ok(image)) = (elements, &mut result) {
+            self.add_elements(image, &session, caps, handle).await;
+        }
         let (true, Some(client)) = (initial, handle) else {
             return result;
         };
@@ -1920,6 +1938,76 @@ impl Dispatcher<'_> {
             session.retire().await;
         }
         published
+    }
+
+    /// The capture stays the delivered view that every action is checked
+    /// against. Without a usable list its image is returned unchanged.
+    async fn add_elements(
+        &self,
+        reply: &mut Outbound,
+        session: &ClientSession<'_>,
+        caps: Option<(ClientId, HostOperations)>,
+        handle: Option<ClientId>,
+    ) {
+        let Some((client, _)) = caps.filter(|(_, ops)| ops.semantic_only) else {
+            return;
+        };
+        let Ok(mut selection) = session.semantic.try_lock() else {
+            return;
+        };
+        *selection = None;
+        let request = ExternalRequest::Observe {
+            client,
+            include_image: false,
+            monitor_id: None,
+            roi: None,
+            max_size: None,
+            since_observation_id: None,
+            full_desktop: false,
+        };
+        let Ok(ExternalReply::Semantic(snapshot)) = session.external(request).await else {
+            return;
+        };
+        let Ok(status) = self.host.status().await else {
+            return;
+        };
+        let Some(hint) = session.view_hint(client, &status, &snapshot) else {
+            return;
+        };
+        let Some(bounds) = session
+            .views
+            .lock()
+            .unwrap()
+            .last
+            .as_ref()
+            .map(|v| v.bounds)
+        else {
+            return;
+        };
+        let view = snapshot.element_view(bounds);
+        if view.elements.is_empty() {
+            return;
+        }
+        *selection = Some(SemanticSelection {
+            hint,
+            sampled_mono_us: snapshot.sampled_mono_us,
+            ids: view.elements.iter().map(|element| element.0).collect(),
+        });
+        let mut data = json!({
+            "app": snapshot.window.app,
+            "elements": view.elements,
+            "complete": view.complete,
+            "view_correlation": hint,
+            "sampled_mono_us": snapshot.sampled_mono_us.to_string(),
+        });
+        if view.complete {
+            if let Some(client) = handle {
+                data["state_handle"] = json!(client);
+            }
+            *reply = tool_result(data, false);
+        } else if let Some(content) = reply.value["content"].as_array_mut() {
+            content.push(json!({"type":"text","text":data.to_string()}));
+        }
     }
 
     async fn observe_for(
@@ -2947,6 +3035,13 @@ mod tests {
                         window: WindowIdentity::from(&editor()),
                         nodes: vec![
                             SemanticNode {
+                                role: "window".into(),
+                                name: None,
+                                bounds: editor().bounds,
+                                ..button(100, "")
+                            },
+                            SemanticNode {
+                                parent: Some(100),
                                 protected: true,
                                 ..button(1, "private")
                             },
@@ -3037,6 +3132,91 @@ mod tests {
         let result = propose(hint, sample, 14).await.unwrap();
         assert_eq!(result["result"]["isError"], false, "{result}");
         assert_eq!(desktop.recorded().len(), 1);
+
+        // One call can deliver the view and its elements without the pixels.
+        let listed = dispatcher
+            .dispatch(tool(4, "desktop_observe", json!({"elements":true})))
+            .await
+            .unwrap();
+        assert_eq!(listed["result"]["content"].as_array().unwrap().len(), 1);
+        assert!(!listed.to_string().contains("private"));
+        let data = &listed["result"]["structuredContent"];
+        assert_eq!(data["elements"][1][0], 14);
+        assert_eq!(data["complete"], true);
+        assert_eq!(host.jpeg_encodes(), 2);
+        let hint = data["view_correlation"].clone();
+        let sample = data["sampled_mono_us"].clone();
+        assert_eq!(
+            propose(hint.clone(), sample.clone(), 2).await.unwrap()["error"]["code"],
+            -32602
+        );
+        let result = propose(hint, sample, 14).await.unwrap();
+        assert_eq!(result["result"]["isError"], false, "{result}");
+        assert_eq!(desktop.recorded().len(), 2);
+        // Without elements the image is delivered as before.
+        desktop.set_active_window(None);
+        let image = dispatcher
+            .dispatch(tool(5, "desktop_observe", json!({"elements":true})))
+            .await
+            .unwrap();
+        assert_eq!(image["result"]["content"][1]["type"], "image");
+        assert_eq!(image["result"]["content"].as_array().unwrap().len(), 2);
+        for conflict in [
+            json!({"elements":true, "include_image":true}),
+            json!({"elements":true, "roi":{"x":0,"y":0,"width":1,"height":1}}),
+        ] {
+            let reply = dispatcher
+                .dispatch(tool(6, "desktop_observe", conflict))
+                .await
+                .unwrap();
+            assert_eq!(reply["error"]["code"], -32602);
+        }
+        dispatcher.retire().await;
+        host.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn focus_names_a_missing_window_and_can_return_the_new_view() {
+        let (host, desktop) = test_host().await;
+        desktop.set_active_window(Some(editor()));
+        desktop.set_windows(Some(vec![crate::desktop::FocusCandidate {
+            id: "notes".into(),
+            title: "Notes".into(),
+            app: Some("Notes".into()),
+            class: None,
+        }]));
+        let dispatcher = Dispatcher::new(&host);
+        let focus = |target: &str| {
+            json!({"return_observation":true, "update":{"semantic_action":{
+                "intent":"focus_window", "target":target, "expected_effect":"Focus"}}})
+        };
+        dispatcher
+            .dispatch(tool(1, "desktop_observe", json!({})))
+            .await
+            .unwrap();
+        let missing = dispatcher
+            .dispatch(tool(2, "desktop_act", focus("Discord")))
+            .await
+            .unwrap();
+        // Not a bare input_unavailable, which looks like a permission problem.
+        assert!(
+            !missing.to_string().contains("input_unavailable"),
+            "{missing}"
+        );
+        assert!(
+            missing.to_string().contains("No open window matching"),
+            "{missing}"
+        );
+        dispatcher
+            .dispatch(tool(3, "desktop_observe", json!({})))
+            .await
+            .unwrap();
+        let found = dispatcher
+            .dispatch(tool(4, "desktop_act", focus("Notes")))
+            .await
+            .unwrap();
+        assert_eq!(found["result"]["isError"], false, "{found}");
+        assert_eq!(found["result"]["content"][1]["type"], "image", "{found}");
         dispatcher.retire().await;
         host.stop().await.unwrap();
     }

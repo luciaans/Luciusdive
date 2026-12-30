@@ -896,11 +896,6 @@ impl SupervisionStatus {
                 FrameTapState::Revoked => Some(FrameTapRevoked),
                 _ => None,
             },
-            if !self.hud_visible {
-                Some(HudAutoHidden)
-            } else {
-                None
-            },
             self.companion
                 .enabled
                 .then_some(if self.companion_connected {

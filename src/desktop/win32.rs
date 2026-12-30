@@ -51,7 +51,7 @@ const TEXT_CHAR_GAP: std::time::Duration = std::time::Duration::from_millis(15);
 
 tokio::task_local! {
     static ADMIT_EDITOR: AdmissionProbe;
-    pub(crate) static TEXT_STEP: StepRef;
+    pub(crate) static TEXT_STEP: (StepRef, Arc<std::sync::atomic::AtomicUsize>);
 }
 
 struct AdmissionProbe {
@@ -828,13 +828,18 @@ impl Driver for Win32Desktop {
             .and_then(|pin| pin.evidence.foreground)
             .ok_or_else(unavailable)?;
         let mut editor = TEXT_STEP
-            .try_with(|step| {
+            .try_with(|(step, _)| {
                 let mut slot = self.editor.lock().unwrap();
                 slot.take_if(|(id, _)| id == step).map(|(_, editor)| editor)
             })
             .ok()
             .flatten()
             .ok_or_else(unavailable)?;
+        let typed = || {
+            let _ = TEXT_STEP.try_with(|(_, count)| {
+                count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            });
+        };
         if editor.window != window {
             return Err(DesktopError::Preflight(RefusalCode::StaleTarget));
         }
@@ -843,13 +848,19 @@ impl Driver for Win32Desktop {
             if index > 0 {
                 tokio::time::sleep(TEXT_CHAR_GAP).await;
             }
-            edge.check()?;
-            let element =
-                focus::live_element(self.semantics.as_deref(), &editor, &mut session).await?;
-            let checked = Instant::now();
-            edge.preflight().await?;
-            focus::check_editor(&mut editor, &window, element.as_ref())?;
-            edge.check()?;
+            let mut late = 0;
+            let checked = loop {
+                edge.check()?;
+                let element =
+                    focus::live_element(self.semantics.as_deref(), &editor, &mut session).await?;
+                let checked = Instant::now();
+                edge.preflight().await?;
+                focus::check_editor(&mut editor, &window, element.as_ref())?;
+                edge.check()?;
+                if text::is_fresh(checked, &mut late)? {
+                    break checked;
+                }
+            };
             let scalar = match (unit, editor.target) {
                 (TextUnit::Scalar(ch), _) => ch,
                 (TextUnit::LineBreak, TextTarget::NativeMultiline) => '\r',
@@ -863,15 +874,17 @@ impl Driver for Win32Desktop {
                         self.core.retain_key(input::TEXT_BREAK_BATCH);
                     }
                     result?;
+                    typed();
                     continue;
                 }
                 (TextUnit::LineBreak, _) => return Err(unavailable()),
             };
-            if checked.elapsed() > std::time::Duration::from_millis(8) {
+            if checked.elapsed() > text::CHECK_AGE {
                 return Err(unavailable());
             }
             edge.dispatched();
             input::type_char(scalar)?;
+            typed();
         }
         Ok(())
     }

@@ -1,35 +1,56 @@
 # Lucius
 
-Lucius uses [DeskDive](https://github.com/lymvista/DeskDive) for desktop control. The React widget displays the session state, local speech transcript and replies in the supplied Glyph Mound interface.
+Lucius uses [DeskDive](https://github.com/lymvista/DeskDive) for desktop control. The native [GPUI](desktop-gpui) widget shows the session state, takes voice or typed commands in Indonesian and shows replies to questions.
 
 ## Desktop setup
 
-Install Node.js 24, Rust and Antigravity CLI. Sign in with `agy login`. Run these commands from this checkout.
+Windows only. Install Rust and Claude Code, the default agent. Sign in to it once by running `claude`. Other agent CLIs are optional. Do the speech setup below, then run these commands from this checkout:
 
 ```sh
-npm ci
-npm start
+cargo build --release --locked
+cargo run --release --locked --manifest-path desktop-gpui/Cargo.toml
 ```
 
-The widget attaches to the native Rust daemon or starts one using [desktop/lucius.toml](desktop/lucius.toml). It stops only the daemon it started. **Daemon ready** means the local engine is available. DeskDive handles configured aliases locally and routes other requests to the selected agent. The widget requests Gemini Neon XHigh through `agy` by default when starting a daemon. Set `LUCIUS_AGY_MODEL` before launch to override this choice.
+The widget attaches to the native Rust daemon or starts one using [desktop/lucius.toml](desktop/lucius.toml). It stops only the daemon it started. It refuses agent commands on a daemon it did not start, because agents there run without the widget's rules and tool limits. Run `lucius daemon stop` and try again to let the widget start its own. **Daemon ready** means the local engine is available. DeskDive handles configured aliases locally and routes other requests to the selected agent. The widget uses Claude Code by default.
+
+Type or say "pakai codex", "pakai gemini" or "use agy" to switch agents; each agent CLI uses its own signed-in account. When a task is running, say "stop" or "Lucius, <new command>" to interrupt it. Other speech is ignored. Through `agy`, the widget requests Gemini Helium Low. Set `LUCIUS_AGY_MODEL` before launch to override this choice.
 
 The widget enables `LUCIUS_AGY_AUTO_APPROVE` for its daemon. Antigravity can approve its own shell and file operations during a prompt. Native DeskDive checks still apply to desktop actions through its MCP tools.
 
-Drag the header to move the widget. Type a command and press Enter, or click the microphone to record in Indonesian. After 0.8 seconds of silence, the widget sends the recording for local transcription. Click the square to send sooner or press Escape in the widget to discard the recording. During execution, click the square to stop the command. A new command resumes an ordinary paused or stopped session. DeskDive still requires local review for protected actions.
+A new command resumes an ordinary paused or stopped session. DeskDive still requires local review for protected actions.
 
-On Windows, local speech-to-text for the widget microphone button uses Python 3.13 + `faster-whisper` (run once; ~145 MB model download):
+The microphone button transcribes locally with Qwen3-ASR through `transcribe-cpp`, on the GPU through Vulkan. Set it up once with [uv](https://docs.astral.sh/uv/). The last command downloads the model, which [desktop/speech.py](desktop/speech.py) then loads offline:
 
 ```powershell
-py -m venv target\speech
-target\speech\Scripts\python.exe -m pip install faster-whisper==1.2.1 av==16.1.0
-target\speech\Scripts\python.exe -c "from faster_whisper import WhisperModel; WhisperModel('base',device='cpu',compute_type='int8')"
+uv venv target/speech --python 3.12
+uv pip install --python target/speech -r desktop/requirements.txt
+target/speech/Scripts/python.exe -c "from huggingface_hub import hf_hub_download as d; d('handy-computer/Qwen3-ASR-1.7B-gguf', 'Qwen3-ASR-1.7B-Q8_0.gguf')"
 ```
 
-Run `npm test` to verify the Electron UI-only DeskDive client. Run `cargo install --locked --path .` to install the CLI separately.
+That model needs about 2.4 GB of video memory. With less, download `Qwen3-ASR-0.6B-Q8_0.gguf` from `handy-computer/Qwen3-ASR-0.6B-gguf` instead (about 1.1 GB, more mistakes). When both are there, the widget uses 1.7B.
+
+To teach it a name, edit `%APPDATA%\lucius\words.txt`. Each line is `Name = misheard, misheard`, for example `Claude Code = cloud code, cloud coden`. The next command already uses it. The name makes the recognizer expect it. A misheard form is replaced only when it matches exactly and follows a word that leads to a name, such as `buka`, `tutup`, `ke`, `di`, `pakai`, `cari` or `chat`. A one-word form must also end the sentence or stand before `di`. A form listed under two names is ignored. App names from open windows and the person in an open Discord chat are expected without a list.
+
+One click on the microphone turns listening on until you turn it off with a second click or Escape. It transcribes in the first pause, and the words decide how long the silence must last: 0.6 seconds for a command nothing can follow, such as "buka discord", 1.5 seconds when the sentence stops in the middle, such as "kirim halo ke", and 0.8 seconds otherwise. It listens again when the command ends. While it is on, any speech it hears can become a command, except fillers and single stray words. Commands get no reply unless they fail. Questions get an answer.
+
+With Claude Code selected, the widget keeps one `claude` process open between commands, so it starts faster and remembers the last ones. It restarts after 15 commands, 10 idle minutes, a cancel or a model change. Say or type "pakai haiku", "pakai sonnet", "pakai opus" or "model fable" to change the Claude model, and "model default" to go back to the one in your Claude Code settings. The choice is kept. That process can only use the tools of `lucius mcp`.
+
+The widget runs these commands without a model. Anything else goes to the agent.
+
+- `buka <app>`, `open <app>`, `tutup <app>`, `close <app>` for an installed app whose Start menu name matches unambiguously.
+- `ketik <text>`, `simpan`, `undo`, `redo`, `pilih semua`, `salin`, `tempel` in the app in front, and `tab baru`, `tutup tab` in browsers and File Explorer. They never press Enter.
+- `cari <words> di youtube` or `di google`, also as `buka youtube terus cari <words>`. It opens the results.
+- `cari <name> di discord` and `kirim <message> ke <name> di discord`. It sends only to a direct message with exactly that name, never to a channel.
+
+Each command adds a line to `%APPDATA%\lucius\timing.jsonl` with its text and times in milliseconds: `endpoint_ms` (silence before it was sent), `stt_ms`, `route` (`local` or `agent`), `first_tool_ms` and `first_act_ms` (from the start of the command), `command_ms`, `total_ms` (from the end of your voice), and `why` (the failure reason, when a command failed), `steps` (each tool call and its time). The file stays on this PC and below about 256 KB.
+
+To compare what you said with what was heard, say or type "simpan rekaman suara". The last 30 microphone clips are then kept in `%APPDATA%\lucius\clips`, each with its transcript, including talk that was ignored. This is off by default and never records while the microphone is off. "stop simpan rekaman suara" turns it off and "hapus rekaman suara" deletes the clips.
+
+Run `cargo test --locked --manifest-path desktop-gpui/Cargo.toml` to test the widget. Run `cargo install --locked --path .` to install the CLI separately.
 
 ## Rust agent
 
-The reference below is adapted from DeskDive. Screenshots and measurements describe the upstream agent and exclude the Electron window.
+The reference below is adapted from DeskDive. Screenshots and measurements describe the upstream agent and exclude the widget window.
 
 ### Four ways to use Lucius
 

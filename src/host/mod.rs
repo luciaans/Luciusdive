@@ -203,6 +203,10 @@ impl SubmitOptions {
                     .steps()
                     .iter()
                     .any(|step| !matches!(step, ActionBlockStep::Wait { .. })),
+                // These end with their own capture of the window in front.
+                Update::SemanticAction { intent, .. } => ["launch_app", "open_url", "focus_window"]
+                    .iter()
+                    .any(|name| intent.eq_ignore_ascii_case(name)),
                 _ => false,
             }
     }

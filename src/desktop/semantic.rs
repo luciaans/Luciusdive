@@ -140,6 +140,15 @@ pub struct SemanticCandidate<'a> {
     pub bounds: Option<Rect>,
 }
 
+/// Node ID, role, name and the center as fractions of the observed image.
+type Element<'a> = (u32, &'a str, String, f64, f64);
+
+pub(crate) struct ElementView<'a> {
+    pub elements: Vec<Element<'a>>,
+    /// False when the window can hold content that is not listed.
+    pub complete: bool,
+}
+
 impl SemanticSnapshot {
     /// Recheck parent-first ancestry at the disclosure boundary, including
     /// replies from a separate host. A missing or duplicate ID breaks the path.
@@ -158,6 +167,72 @@ impl SemanticSnapshot {
             }
         }
         seen
+    }
+
+    /// Controls, then plain text, that lie fully inside the window and image.
+    pub(crate) fn element_view(&self, screen: Rect) -> ElementView<'_> {
+        const MAX_ENTRIES: usize = 100;
+        const MAX_BYTES: usize = 6 * 1024;
+        const MAX_NAME: usize = 80;
+        const CONTAINERS: [&str; 6] = ["window", "pane", "group", "document", "custom", "unknown"];
+        let area = |r: Rect| u64::from(r.width) * u64::from(r.height);
+        let visible = self.unprotected_ids();
+        let window = self.nodes.first().and_then(|root| root.bounds);
+        let by_id: HashMap<u32, &SemanticNode> = self.nodes.iter().map(|n| (n.id, n)).collect();
+        let parents: HashSet<u32> = self.nodes.iter().filter_map(|n| n.parent).collect();
+        let (mut controls, mut texts) = (Vec::new(), Vec::new());
+        let mut complete = !self.truncated;
+        for node in self.nodes.iter().filter(|n| visible.contains(&n.id)) {
+            let (role, name) = (node.role.as_str(), node.name.as_deref().unwrap_or_default());
+            let (Some(bounds), Some(window)) = (node.bounds, window) else {
+                continue;
+            };
+            // A large area without children is a canvas, a terminal, an editor or a
+            // page that is still loading, whose content is never listed.
+            if !parents.contains(&node.id) && area(bounds) * 4 > area(window) {
+                complete = false;
+            }
+            let parent = node.parent.and_then(|id| by_id.get(&id));
+            let inner = parent.is_some_and(|p| !CONTAINERS.contains(&p.role.as_str()));
+            // Entry names are withheld. Cells inside a named row add nothing.
+            let unnamed =
+                name.trim().is_empty() && (inner || !matches!(role, "edit" | "combo box"));
+            let decoration = matches!(
+                role,
+                "title bar" | "scroll bar" | "thumb" | "separator" | "tool tip"
+            ) || parent
+                .is_some_and(|p| matches!(p.role.as_str(), "title bar" | "scroll bar"));
+            // A label inside a control repeats its name.
+            let label = inner && parent.is_some_and(|p| p.name == node.name);
+            if unnamed || decoration || label || (CONTAINERS.contains(&role) && role != "custom") {
+                continue;
+            }
+            let center = crate::models::motor::center;
+            let (Ok(_), Ok(at)) = (center(bounds, window), center(bounds, screen)) else {
+                continue;
+            };
+            let round = |v: f64| (v * 10_000.).round() / 10_000.;
+            let name = name.trim().chars().take(MAX_NAME).collect();
+            let element = (node.id, role, name, round(at.x), round(at.y));
+            if matches!(role, "text" | "image") {
+                texts.push(element);
+            } else {
+                controls.push(element);
+            }
+        }
+        let mut elements = Vec::new();
+        if !controls.is_empty() {
+            let mut bytes = 0;
+            for element in controls.into_iter().chain(texts) {
+                bytes += serde_json::to_vec(&element).expect("element").len() + 1;
+                if elements.len() == MAX_ENTRIES || bytes > MAX_BYTES {
+                    complete = false;
+                    break;
+                }
+                elements.push(element);
+            }
+        }
+        ElementView { elements, complete }
     }
 
     pub fn candidate_view(
@@ -1098,6 +1173,69 @@ mod tests {
             name: Some(name.into()),
             bounds: None,
         }
+    }
+
+    #[test]
+    fn element_view_lists_only_clear_onscreen_controls_and_reports_unlisted_content() {
+        let screen = Rect {
+            x: 0,
+            y: 0,
+            width: 101,
+            height: 101,
+        };
+        let at = |id, parent, role: &str, name: &str, x, width| SemanticNode {
+            role: role.into(),
+            name: (!name.is_empty()).then(|| name.into()),
+            bounds: Some(Rect {
+                x,
+                y: 10,
+                width,
+                height: 11,
+            }),
+            ..node(id, parent, "")
+        };
+        let mut sample = builder(LIMITS).finish();
+        sample.nodes = vec![
+            SemanticNode {
+                bounds: Some(screen),
+                ..at(1, None, "window", "Editor", 0, 101)
+            },
+            at(2, Some(1), "title bar", "", 0, 101),
+            at(3, Some(2), "button", "Close", 90, 11),
+            at(4, Some(1), "text", "Saved", 0, 11),
+            at(5, Some(1), "button", "Save", 20, 11),
+            at(6, Some(5), "text", "Save", 20, 11),
+            at(7, Some(1), "edit", "", 45, 11),
+            at(8, Some(1), "button", "Scrolled away", 95, 11),
+            SemanticNode {
+                protected: true,
+                ..at(9, Some(1), "password", "secret", 60, 11)
+            },
+            at(10, Some(9), "button", "secret child", 60, 11),
+            at(12, Some(5), "edit", "", 20, 11),
+        ];
+        let view = sample.element_view(screen);
+        assert_eq!(
+            view.elements,
+            [
+                (5, "button", "Save".to_owned(), 0.25, 0.15),
+                (7, "edit", String::new(), 0.5, 0.15),
+                (4, "text", "Saved".to_owned(), 0.05, 0.15),
+            ]
+        );
+        assert!(view.complete);
+
+        // A blank canvas keeps the list but needs the image as well.
+        sample.nodes.push(SemanticNode {
+            bounds: Some(screen),
+            ..at(11, Some(1), "pane", "", 0, 101)
+        });
+        let view = sample.element_view(screen);
+        assert!(!view.complete && view.elements.len() == 3);
+
+        // Caption buttons alone, as in a game, are no list at all.
+        sample.nodes.truncate(3);
+        assert!(sample.element_view(screen).elements.is_empty());
     }
 
     #[test]

@@ -30,6 +30,9 @@ pub(crate) use transport::resolve_endpoint;
 
 /// Deadline for one exchange. A prompt may span many reads.
 pub const IPC_CLIENT_TIMEOUT: Duration = Duration::from_secs(15);
+/// Every typed character is checked against the focused editor first. The
+/// daemon has its own deadline and reports how far it got.
+const TYPING_TIME: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -201,6 +204,24 @@ pub enum IpcRequest {
 }
 
 impl IpcRequest {
+    /// Giving up on a daemon that still types would leave the outcome unknown.
+    fn typing_time(&self) -> Duration {
+        use crate::host::{ExternalAction, ExternalRequest};
+        let update = match self {
+            Self::Submit { update, .. } | Self::SubmitWithOptions { update, .. } => update,
+            Self::External(super::ExternalIpcRequest { request, .. }) => match request {
+                ExternalRequest::LegacySubmit { update, .. } => update,
+                ExternalRequest::Act { action, .. } => match &action.action {
+                    ExternalAction::Update(update) => update,
+                    _ => return Duration::ZERO,
+                },
+                _ => return Duration::ZERO,
+            },
+            _ => return Duration::ZERO,
+        };
+        TYPING_TIME.saturating_mul(update.typed_chars().try_into().unwrap_or(u32::MAX))
+    }
+
     pub(crate) fn may_return_image(&self) -> bool {
         use crate::host::ExternalRequest;
         matches!(
@@ -613,7 +634,8 @@ impl DaemonIpc for LocalIpcClient {
                 return self.prompt(request).await;
             }
             let jpeg_bin_v1 = nonce.filter(|_| request.may_return_image());
-            tokio::time::timeout(self.timeout, self.exchange(request, jpeg_bin_v1))
+            let timeout = self.timeout.saturating_add(request.typing_time());
+            tokio::time::timeout(timeout, self.exchange(request, jpeg_bin_v1))
                 .await
                 .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "IPC request timed out"))?
         })
@@ -926,6 +948,43 @@ mod tests {
         let endpoint = PathBuf::from(format!(r"\\.\pipe\lucius-{}", instance.nonce));
         let listener = Listener::bind(endpoint.clone(), &instance).unwrap();
         (dir, listener, LocalIpcClient::new(endpoint), instance)
+    }
+
+    #[tokio::test]
+    async fn long_text_keeps_the_client_waiting_while_the_daemon_types() {
+        let submit = |text: String| IpcRequest::SubmitWithOptions {
+            owner: None,
+            envelope: crate::control::Envelope {
+                session_id: "s".into(),
+                generation_id: 1,
+                seq: 1,
+                scene_revision: 0,
+                observation_id: None,
+                command_id: "c".into(),
+            },
+            update: crate::control::Update::Ready(crate::control::Action::Text(text)),
+            options: Default::default(),
+        };
+        // Longer than the session that was cut off at 15 seconds.
+        for (text, answered) in [("x".repeat(500), true), ("x".into(), false)] {
+            let (_dir, mut listener, client, _) = prompt_peer();
+            let peer = async {
+                let mut stream = listener.accept().await.unwrap();
+                let _: IpcWireRequest = receive(&mut stream, MAX_REQUEST).await.unwrap();
+                tokio::time::pause();
+                tokio::time::advance(Duration::from_secs(25)).await;
+                tokio::time::resume();
+                let _ = send(&mut stream, &IpcResponse::Accepted, MAX_RESPONSE).await;
+            };
+            let (reply, ()) = tokio::join!(client.request(submit(text)), peer);
+            match reply {
+                Ok(reply) => assert!(answered && reply == IpcResponse::Accepted),
+                Err(error) => {
+                    assert!(!answered, "{error}");
+                    assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+                }
+            }
+        }
     }
 
     async fn prompt_status(listener: &mut Listener, instance: &InstanceMetadata, poll: bool) {

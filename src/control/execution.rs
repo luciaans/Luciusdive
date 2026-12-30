@@ -136,6 +136,8 @@ pub(super) struct Attempt {
     pub deadline: Instant,
     pub progress: Mutex<Progress>,
     pub elevated: Arc<AtomicBool>,
+    /// Characters of a text action that reached the system.
+    pub typed: Arc<std::sync::atomic::AtomicUsize>,
     pub bound: OnceLock<BoundDecision>,
     drag_drop: OnceLock<BoundDecision>,
     wheel: Mutex<Option<Result<BoundDecision, RefusalCode>>>,
@@ -176,6 +178,7 @@ impl Attempt {
             launch: OnceLock::new(),
             semantic: None,
             elevated: Arc::default(),
+            typed: Arc::default(),
             progress: Mutex::new(Progress {
                 evidence,
                 dispatch: DispatchDisposition::NotDispatched,

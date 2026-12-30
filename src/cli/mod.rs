@@ -419,6 +419,10 @@ pub enum SessionCommand {
     Pause,
     Resume,
     Stop,
+    /// Switch the foreground agent to a configured `[shells.<id>]` profile.
+    Select {
+        profile: String,
+    },
 }
 #[derive(Subcommand)]
 pub enum RecordCommand {
@@ -679,6 +683,9 @@ pub async fn dispatch_session(
         SessionCommand::Resume => IpcRequest::Resume,
         SessionCommand::Stop => IpcRequest::Stop,
         SessionCommand::Reset => IpcRequest::ResetSession,
+        SessionCommand::Select { profile } => {
+            IpcRequest::Shell(crate::daemon::ShellRequest::Select { profile })
+        }
     })
     .await
 }

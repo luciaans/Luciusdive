@@ -19,7 +19,5 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-/node_modules/
-/desktop/dist/
 /desktop/lucius.toml.lock
 /*-local.log

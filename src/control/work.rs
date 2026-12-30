@@ -19,6 +19,26 @@ pub(super) struct SemanticBinding {
 }
 
 impl Update {
+    pub(crate) fn typed_chars(&self) -> usize {
+        match self {
+            Self::Ready(Action::Text(text)) => text.chars().count(),
+            Self::SemanticAction { intent, target, .. }
+                if intent.eq_ignore_ascii_case("clipboard_paste") =>
+            {
+                target.chars().count()
+            }
+            Self::Block(block) => block
+                .steps()
+                .iter()
+                .map(|step| match step {
+                    ActionBlockStep::TypeText { text } => text.chars().count(),
+                    _ => 0,
+                })
+                .sum(),
+            _ => 0,
+        }
+    }
+
     pub(crate) fn node_ids(&self) -> impl Iterator<Item = u64> {
         let targets = match self {
             Self::Ready(
@@ -39,6 +59,8 @@ impl Update {
     }
 }
 
+const SETTLE: Duration = Duration::from_millis(300);
+
 pub(super) struct Work {
     pub ctx: Ctx,
     pub attempt: Option<Arc<execution::Attempt>>,
@@ -49,6 +71,8 @@ pub(super) struct Work {
     #[allow(dead_code)]
     pub pacing: ActionPacing,
     pub options: SubmitOptions,
+    /// The client gets the next capture, so let the app react to the input.
+    pub settle: bool,
     pub entry: Option<TextEntryEvidence>,
     pub desktop: Arc<dyn DesktopBackend>,
     pub verify: Arc<dyn Verify>,
@@ -373,6 +397,15 @@ impl Work {
             return Ok(frame.clone());
         }
         self.last = None;
+        if self.settle {
+            let ready = receipt.completed_at + SETTLE;
+            let _ = self
+                .wait(async {
+                    tokio::time::sleep_until(ready).await;
+                    Ok::<_, ModelError>(())
+                })
+                .await;
+        }
         let capture = || async {
             self.capture_raw(self.capture_request.clone(), None)
                 .await
@@ -603,7 +636,10 @@ impl Work {
             && let Some(attempt) = &self.attempt
         {
             return crate::desktop::win32::TEXT_STEP
-                .scope(attempt.step.clone(), self.apply_now(frame, primitive))
+                .scope(
+                    (attempt.step.clone(), attempt.typed.clone()),
+                    self.apply_now(frame, primitive),
+                )
                 .await;
         }
         #[cfg(target_os = "macos")]
@@ -1095,9 +1131,17 @@ impl Work {
                                     id = before.observation_id;
                                     self.before_native(&before, Some(&chosen.id), Some(&target))
                                         .await?;
-                                    let activated = self
+                                    let activated = match self
                                         .wait(self.desktop.focus_window_by_id(&chosen.id))
-                                        .await?;
+                                        .await
+                                    {
+                                        Err(ControlError::Desktop(DesktopError::Backend(_))) => {
+                                            return Ok(ResultMsg::Failed(format!(
+                                                "The system did not bring \"{target}\" to the front."
+                                            )));
+                                        }
+                                        result => result?,
+                                    };
                                     // A unique ID or app can still have a shared title.
                                     // Never retry by title if it loses that distinction.
                                     if !activated
@@ -1135,11 +1179,11 @@ impl Work {
                                         crate::desktop::focus::format_ambiguous(&target, &matches),
                                     ));
                                 }
+                                // An error would reach the client as input_unavailable.
                                 FocusMatch::None => {
-                                    return Err(DesktopError::Backend(format!(
-                                        "focus_window failed: no window matches \"{target}\""
-                                    ))
-                                    .into());
+                                    return Ok(ResultMsg::Failed(format!(
+                                        "No open window matching \"{target}\"."
+                                    )));
                                 }
                             }
                         } else {
@@ -1404,6 +1448,47 @@ mod tests {
         tokio::time::advance(Duration::from_secs(11)).await;
         assert_eq!(Workflow::deadline(accepted, at(50), None), at(12));
         assert_eq!(Workflow::deadline(accepted, at(50), Some(at(30))), at(12));
+    }
+
+    #[test]
+    fn interrupted_typing_says_how_far_it_got() {
+        let attempt = execution::Attempt::new(
+            StepRef {
+                origin: ProposalOrigin {
+                    session_id: "typing".into(),
+                    epoch: ExecutionEpoch(1),
+                    generation_id: 1,
+                    turn_id: 1,
+                },
+                proposal_id: 1,
+                step_index: 0,
+            },
+            Effect::DesktopInput,
+            EvidenceRefs {
+                dispatched_against: Some(crate::desktop::ObservationRef {
+                    surface_id: 1,
+                    observation_id: 7.try_into().unwrap(),
+                }),
+                ..Default::default()
+            },
+            Instant::now() + Duration::from_secs(1),
+        );
+        attempt
+            .typed
+            .store(41, std::sync::atomic::Ordering::Relaxed);
+        {
+            let mut progress = attempt.progress.lock().unwrap();
+            progress.dispatch = DispatchDisposition::Partial;
+            progress.refusal = Some(RefusalCode::PreflightUnavailable);
+        }
+        let Some(ResultMsg::AppliedUnverified { reason, .. }) =
+            attempt.interrupted_input(Instant::now())
+        else {
+            panic!("lost the partial text")
+        };
+        assert!(reason.starts_with("preflight_unavailable"), "{reason}");
+        assert!(reason.contains("stopped after 41 characters"), "{reason}");
+        assert!(reason.contains("only the missing rest"), "{reason}");
     }
 
     #[test]

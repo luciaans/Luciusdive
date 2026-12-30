@@ -650,17 +650,23 @@ fn serve(
     output.flush()
 }
 
-/// Unknown protection is an opaque leaf. Never ask the provider for a
-/// potentially private name, even temporarily, before establishing clearance.
+/// Unknown protection is an opaque leaf, except for a `container`, which is
+/// walked through without its name so that each child is judged by itself.
+/// Never ask the provider for a potentially private name, even temporarily,
+/// before establishing clearance.
 fn push_node(
     builder: &mut SnapshotBuilder,
     id: u32,
     parent: Option<u32>,
     password: Result<bool, EntryReason>,
-    describe: impl FnOnce(&mut SnapshotBuilder) -> (String, Option<String>, Option<Rect>),
+    container: bool,
+    describe: impl FnOnce(&mut SnapshotBuilder, bool) -> (String, Option<String>, Option<Rect>),
 ) -> bool {
     let (state, (role, name, bounds)) = match password {
-        Ok(false) if builder.can_continue() => (EntryState::Clear, describe(builder)),
+        Ok(false) if builder.can_continue() => (EntryState::Clear, describe(builder, true)),
+        Err(EntryReason::Unsupported) if container && builder.can_continue() => {
+            (EntryState::Clear, describe(builder, false))
+        }
         Ok(true) => (EntryState::Protected, ("password".into(), None, None)),
         _ => (EntryState::Unavailable, ("unknown".into(), None, None)),
     };
@@ -732,11 +738,16 @@ mod native {
             Variant::{VARIANT, VT_BOOL},
         },
         UI::Accessibility::{
-            CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
-            IUIAutomationTreeWalker, UIA_ButtonControlTypeId, UIA_ComboBoxControlTypeId,
-            UIA_DocumentControlTypeId, UIA_E_NOTSUPPORTED, UIA_EditControlTypeId,
-            UIA_HasKeyboardFocusPropertyId, UIA_InvokePatternId,
-            UIA_IsInvokePatternAvailablePropertyId, UIA_IsPasswordPropertyId, UIA_PROPERTY_ID,
+            CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, IUIAutomationElement,
+            IUIAutomationInvokePattern, IUIAutomationTreeWalker, UIA_BoundingRectanglePropertyId,
+            UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID, UIA_ComboBoxControlTypeId,
+            UIA_ControlTypePropertyId, UIA_DocumentControlTypeId, UIA_E_NOTSUPPORTED,
+            UIA_EditControlTypeId, UIA_GroupControlTypeId, UIA_HasKeyboardFocusPropertyId,
+            UIA_InvokePatternId, UIA_IsInvokePatternAvailablePropertyId, UIA_IsPasswordPropertyId,
+            UIA_IsTextPatternAvailablePropertyId, UIA_IsValuePatternAvailablePropertyId,
+            UIA_ListControlTypeId, UIA_MenuBarControlTypeId, UIA_PROPERTY_ID,
+            UIA_PaneControlTypeId, UIA_StatusBarControlTypeId, UIA_TabControlTypeId,
+            UIA_ToolBarControlTypeId, UIA_TreeControlTypeId, UIA_WindowControlTypeId,
         },
     };
     use windows_sys::Win32::{
@@ -1275,10 +1286,12 @@ mod native {
         )
         .map_err(|_| EntryReason::Excluded)?;
         if builder.can_continue() {
-            let root = unsafe { uia.ElementFromHandle(HWND(hwnd)) }.map_err(reason)?;
+            let cache = structure(uia).map_err(reason)?;
+            let root =
+                unsafe { uia.ElementFromHandleBuildCache(HWND(hwnd), &cache) }.map_err(reason)?;
             if builder.can_continue() {
                 let walker = unsafe { uia.RawViewWalker() }.map_err(reason)?;
-                traverse(uia, &walker, root, &mut builder);
+                traverse(uia, &walker, &cache, root, &mut builder);
             }
         }
         if !same_foreground(&window) {
@@ -1428,25 +1441,119 @@ mod native {
         })
     }
 
+    /// Fetched with each navigation step to save a round trip per property.
+    /// Never add Name here: it may only be read once protection is ruled out.
+    fn structure(uia: &IUIAutomation) -> windows::core::Result<IUIAutomationCacheRequest> {
+        unsafe {
+            let cache = uia.CreateCacheRequest()?;
+            for property in [
+                UIA_IsPasswordPropertyId,
+                UIA_ControlTypePropertyId,
+                UIA_BoundingRectanglePropertyId,
+                UIA_IsValuePatternAvailablePropertyId,
+                UIA_IsTextPatternAvailablePropertyId,
+            ] {
+                cache.AddProperty(property)?;
+            }
+            Ok(cache)
+        }
+    }
+
+    /// Classic windows and list hosts have no IsPassword property at all. They
+    /// are containers only if the type says so and UIA confirms that they hold
+    /// neither a value nor text. A custom control could be anything.
+    fn is_container(
+        kind: Option<UIA_CONTROLTYPE_ID>,
+        value: Result<bool, EntryReason>,
+        text: Result<bool, EntryReason>,
+    ) -> bool {
+        value == Ok(false)
+            && text == Ok(false)
+            && kind.is_some_and(|kind| {
+                [
+                    UIA_WindowControlTypeId,
+                    UIA_PaneControlTypeId,
+                    UIA_GroupControlTypeId,
+                    UIA_ListControlTypeId,
+                    UIA_TreeControlTypeId,
+                    UIA_TabControlTypeId,
+                    UIA_ToolBarControlTypeId,
+                    UIA_MenuBarControlTypeId,
+                    UIA_StatusBarControlTypeId,
+                ]
+                .contains(&kind)
+            })
+    }
+
+    /// The localized control type depends on the Windows display language.
+    fn role(kind: UIA_CONTROLTYPE_ID) -> &'static str {
+        const ROLES: [&str; 41] = [
+            "button",
+            "calendar",
+            "check box",
+            "combo box",
+            "edit",
+            "link",
+            "image",
+            "list item",
+            "list",
+            "menu",
+            "menu bar",
+            "menu item",
+            "progress bar",
+            "radio button",
+            "scroll bar",
+            "slider",
+            "spinner",
+            "status bar",
+            "tab",
+            "tab item",
+            "text",
+            "tool bar",
+            "tool tip",
+            "tree",
+            "tree item",
+            "custom",
+            "group",
+            "thumb",
+            "data grid",
+            "data item",
+            "document",
+            "split button",
+            "window",
+            "pane",
+            "header",
+            "header item",
+            "table",
+            "title bar",
+            "separator",
+            "semantic zoom",
+            "app bar",
+        ];
+        usize::try_from(kind.0 - UIA_ButtonControlTypeId.0)
+            .ok()
+            .and_then(|index| ROLES.get(index).copied())
+            .unwrap_or("unknown")
+    }
+
     fn describe(
         element: &IUIAutomationElement,
         builder: &mut SnapshotBuilder,
+        named: bool,
     ) -> (String, Option<String>, Option<Rect>) {
         // Bound conversion too. One extra UTF-16 unit lets SnapshotBuilder
         // detect an oversized string and truncate it at a UTF-8 boundary.
         let max = builder.limits.string_bytes + 1;
         let text = |s: windows::core::BSTR| String::from_utf16_lossy(&s[..s.len().min(max)]);
-        let role = unsafe { element.CurrentLocalizedControlType() }
-            .map(text)
-            .unwrap_or_default();
+        let kind = unsafe { element.CachedControlType() }.ok();
         // Some providers put editable text in Name. Skip it for text-entry
         // controls and for controls whose type cannot be established.
-        let name = if builder.can_continue()
-            && let Ok(kind) = unsafe { element.CurrentControlType() }
+        let name = if named
+            && builder.can_continue()
+            && let Some(kind) = kind
             && kind != UIA_EditControlTypeId
             && kind != UIA_DocumentControlTypeId
             && kind != UIA_ComboBoxControlTypeId
-            && builder.can_continue()
         {
             unsafe { element.CurrentName() }
                 .ok()
@@ -1455,10 +1562,8 @@ mod native {
         } else {
             None
         };
-        let bounds = builder
-            .can_continue()
-            .then(|| unsafe { element.CurrentBoundingRectangle() }.ok())
-            .flatten()
+        let bounds = unsafe { element.CachedBoundingRectangle() }
+            .ok()
             .filter(|r| r.left < r.right && r.top < r.bottom)
             .map(|r| Rect {
                 x: r.left,
@@ -1466,7 +1571,7 @@ mod native {
                 width: r.right.abs_diff(r.left),
                 height: r.bottom.abs_diff(r.top),
             });
-        (role, name, bounds)
+        (kind.map_or("unknown", role).into(), name, bounds)
     }
 
     fn neighbor(
@@ -1486,6 +1591,7 @@ mod native {
     fn traverse(
         uia: &IUIAutomation,
         walker: &IUIAutomationTreeWalker,
+        cache: &IUIAutomationCacheRequest,
         mut element: IUIAutomationElement,
         builder: &mut SnapshotBuilder,
     ) {
@@ -1495,15 +1601,29 @@ mod native {
         let mut id = 0;
         while builder.can_continue() {
             id += 1;
-            let password = boolean(uia, &element, UIA_IsPasswordPropertyId, || {
-                builder.can_continue()
-            });
-            builder.snapshot.truncated |= password.is_err();
+            // Like boolean(): an unsupported property must not read as false.
+            // The availability of a pattern is known to UIA itself, so false is
+            // its answer and not a default.
+            let cached = |property| {
+                let explicit = property == UIA_IsPasswordPropertyId;
+                unsafe { element.GetCachedPropertyValueEx(property, explicit) }
+                    .map_err(reason)
+                    .and_then(|value| checked_boolean(uia, &value))
+            };
+            let password = cached(UIA_IsPasswordPropertyId);
+            let container = password == Err(EntryReason::Unsupported)
+                && is_container(
+                    unsafe { element.CachedControlType() }.ok(),
+                    cached(UIA_IsValuePatternAvailablePropertyId),
+                    cached(UIA_IsTextPatternAvailablePropertyId),
+                );
+            builder.snapshot.truncated |= password.is_err() && !container;
             let parent = parents.last().map(|(_, id)| *id);
-            if push_node(builder, id, parent, password, |b| describe(&element, b))
-                && let Some(child) =
-                    neighbor(builder, || unsafe { walker.GetFirstChildElement(&element) })
-            {
+            if push_node(builder, id, parent, password, container, |b, named| {
+                describe(&element, b, named)
+            }) && let Some(child) = neighbor(builder, || unsafe {
+                walker.GetFirstChildElementBuildCache(&element, cache)
+            }) {
                 parents.push((element, id));
                 element = child;
                 continue;
@@ -1513,12 +1633,150 @@ mod native {
                     return;
                 }
                 if let Some(next) = neighbor(builder, || unsafe {
-                    walker.GetNextSiblingElement(&element)
+                    walker.GetNextSiblingElementBuildCache(&element, cache)
                 }) {
                     element = next;
                     break;
                 }
                 element = parents.pop().unwrap().0;
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_confirmed_container_opens_without_a_password_state() {
+        let no = Ok(false);
+        for kind in [UIA_WindowControlTypeId, UIA_PaneControlTypeId] {
+            assert!(is_container(Some(kind), no, no));
+            for unsure in [Ok(true), Err(EntryReason::Unsupported)] {
+                assert!(!is_container(Some(kind), unsure, no));
+                assert!(!is_container(Some(kind), no, unsure));
+            }
+        }
+        assert!(!is_container(None, no, no));
+        for id in 0..41 {
+            let kind = UIA_CONTROLTYPE_ID(UIA_ButtonControlTypeId.0 + id);
+            assert_eq!(
+                is_container(Some(kind), no, no),
+                matches!(
+                    role(kind),
+                    "window"
+                        | "pane"
+                        | "group"
+                        | "list"
+                        | "tree"
+                        | "tab"
+                        | "tool bar"
+                        | "menu bar"
+                        | "status bar"
+                ),
+                "{}",
+                role(kind)
+            );
+        }
+    }
+
+    /// Real controls, as another application would show them.
+    #[test]
+    fn a_native_form_lists_its_button_and_keeps_every_entry_closed() {
+        use std::sync::mpsc;
+        use windows_sys::{
+            Win32::UI::WindowsAndMessaging::{
+                CreateWindowExW, DestroyWindow, DispatchMessageW, ES_PASSWORD, MSG, PM_REMOVE,
+                PeekMessageW, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
+            },
+            w,
+        };
+        let (send, form) = mpsc::channel();
+        let (done, stop) = mpsc::channel::<()>();
+        let pump = std::thread::spawn(move || unsafe {
+            // UIA skips hidden windows. This one lies off every display and
+            // cannot take the focus.
+            let create = |class, text, style, y, parent: HANDLE| {
+                CreateWindowExW(
+                    WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                    class,
+                    text,
+                    style,
+                    if parent.is_null() { -30_000 } else { 0 },
+                    y,
+                    200,
+                    120,
+                    parent,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                )
+            };
+            let none = std::ptr::null_mut();
+            let form = create(w!("STATIC"), w!("form"), WS_POPUP | WS_VISIBLE, 0, none);
+            // A nested host, like the ones around the content of Explorer.
+            let host = create(w!("#32770"), w!("host"), WS_CHILD | WS_VISIBLE, 0, form);
+            let child = WS_CHILD | WS_VISIBLE;
+            let secret = child | ES_PASSWORD as u32;
+            create(w!("EDIT"), w!("hunter2-secret"), secret, 0, host);
+            create(w!("EDIT"), w!("plain-secret"), child, 30, host);
+            create(w!("COMBOBOX"), w!("combo-secret"), child, 60, host);
+            create(w!("BUTTON"), w!("Sign in"), child, 90, host);
+            send.send(host as usize).unwrap();
+            let mut message = MSG::default();
+            while stop.try_recv() == Err(mpsc::TryRecvError::Empty) {
+                while PeekMessageW(&mut message, none, 0, 0, PM_REMOVE) != 0 {
+                    DispatchMessageW(&message);
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            DestroyWindow(form);
+        });
+        let host = form.recv().unwrap();
+        let (uia, _apartment) = automation().unwrap();
+        let mut builder = SnapshotBuilder::new(
+            SurfaceBindingRef {
+                surface_id: 1,
+                binding_generation: 1,
+            },
+            1,
+            WindowIdentity {
+                id: "1".into(),
+                app: Some("form.exe".into()),
+                process_id: Some(1),
+                lifetime: None,
+            },
+            &[],
+            SnapshotLimits {
+                nodes: 64,
+                depth: 8,
+                string_bytes: 4096,
+                timeout: Duration::from_secs(10),
+            },
+            Instant::now(),
+        )
+        .unwrap();
+        let cache = structure(&uia).unwrap();
+        let root = unsafe { uia.ElementFromHandleBuildCache(HWND(host as _), &cache) }.unwrap();
+        let walker = unsafe { uia.RawViewWalker() }.unwrap();
+        traverse(&uia, &walker, &cache, root, &mut builder);
+        let sample = builder.finish();
+        done.send(()).unwrap();
+        pump.join().unwrap();
+        let roles: Vec<_> = sample.nodes.iter().map(|n| (&n.role, &n.name)).collect();
+        assert!(
+            sample
+                .nodes
+                .iter()
+                .any(|n| n.name.as_deref() == Some("Sign in")),
+            "{roles:?}"
+        );
+        assert!(
+            sample.nodes.iter().any(|n| n.role == "password"),
+            "{roles:?}"
+        );
+        let wire = serde_json::to_string(&sample).unwrap();
+        assert!(!wire.contains("secret"), "{roles:?}");
+        for node in &sample.nodes {
+            if matches!(node.role.as_str(), "password" | "unknown") {
+                assert!(node.name.is_none() && node.bounds.is_none());
+                assert!(sample.nodes.iter().all(|n| n.parent != Some(node.id)));
             }
         }
     }
@@ -1914,19 +2172,34 @@ mod tests {
             Instant::now(),
         )
         .unwrap();
-        assert!(push_node(&mut tree, 1, None, Ok(false), |_| (
-            "form".into(),
-            None,
-            None
-        )));
-        for (id, state) in [(2, Ok(true)), (3, Err(EntryReason::Unsupported))] {
-            assert!(!push_node(&mut tree, id, Some(1), state, |_| panic!(
-                "queried a private name"
-            )));
-        }
-        assert!(!push_node(&mut tree, 4, Some(1), Ok(false), |_| {
-            ("button".into(), Some("中文".into()), None)
+        // An unknown container opens, but its own name is not even requested.
+        let unknown = Err(EntryReason::Unsupported);
+        assert!(push_node(&mut tree, 1, None, unknown, true, |_, named| {
+            assert!(!named);
+            ("form".into(), None, None)
         }));
+        // A failed query is not a missing property, whatever the control is.
+        for (id, state, container) in [(2, Ok(true), true), (3, unknown, false)] {
+            assert!(!push_node(
+                &mut tree,
+                id,
+                Some(1),
+                state,
+                container,
+                |_, _| panic!("queried a private name")
+            ));
+        }
+        assert!(!push_node(
+            &mut tree,
+            4,
+            Some(1),
+            Ok(false),
+            false,
+            |_, named| {
+                assert!(named);
+                ("button".into(), Some("中文".into()), None)
+            }
+        ));
         let wire = serde_json::to_vec(&Reply::Snapshot(tree.finish())).unwrap();
         let Reply::Snapshot(sample) = serde_json::from_slice(&wire).unwrap() else {
             panic!()

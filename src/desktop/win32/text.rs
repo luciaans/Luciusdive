@@ -1,7 +1,28 @@
 //! Text decisions shared by the Win32 admission probe and the per-unit driver.
 //! Neither the editor pin nor a normalized copy of the payload goes on the wire.
-use crate::{control::RefusalCode, desktop::WindowIdentity};
+use crate::{
+    control::RefusalCode,
+    desktop::{DesktopError, WindowIdentity},
+};
 use serde::{Deserialize, Serialize};
+use tokio::time::{Duration, Instant};
+
+/// A character may only follow a check that is this recent.
+pub(crate) const CHECK_AGE: Duration = Duration::from_millis(8);
+
+/// A busy PC can delay one check past its age. Nothing was typed since, so the
+/// caller checks everything again instead of cutting the text off.
+pub(crate) fn is_fresh(checked: Instant, late: &mut u32) -> Result<bool, DesktopError> {
+    if checked.elapsed() <= CHECK_AGE {
+        return Ok(true);
+    }
+    *late += 1;
+    if *late < 5 {
+        Ok(false)
+    } else {
+        Err(DesktopError::Preflight(RefusalCode::PreflightUnavailable))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TextUnit {
@@ -186,6 +207,21 @@ mod tests {
             editable: true,
             multiline: Some(true),
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_late_check_is_repeated_a_few_times_and_never_accepted() {
+        let mut late = 0;
+        assert!(is_fresh(Instant::now(), &mut late).unwrap());
+        let checked = Instant::now();
+        tokio::time::advance(CHECK_AGE * 2).await;
+        for _ in 0..4 {
+            assert!(!is_fresh(checked, &mut late).unwrap());
+        }
+        assert!(matches!(
+            is_fresh(checked, &mut late),
+            Err(DesktopError::Preflight(RefusalCode::PreflightUnavailable))
+        ));
     }
 
     #[test]

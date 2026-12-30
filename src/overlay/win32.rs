@@ -65,6 +65,7 @@ struct Pending {
     announce: bool,
     suppress_annotations: bool,
     recalibrate: bool,
+    capture_waiting: bool,
     labels: String,
     inputs: Vec<UiInput>,
     pill: HWND,
@@ -919,8 +920,23 @@ impl Surfaces for Windows {
     ) -> ResultOf<()> {
         // WM_DISPLAYCHANGE, DPI and work area changes request a redraw.
         // Repaint all three surfaces from that draw, never a damage patch.
+        // Windows repeats WM_DISPLAYCHANGE while idle, e.g. around fullscreen
+        // games. The probe flashes on screen, so an empty HUD waits until a
+        // capture needs the proof. Until then capture_excluded stays false.
+        let empty = u.face == FaceKind::Companion
+            && u.pill_input.is_none()
+            && u.canvas.is_none()
+            && u.panel.is_none()
+            && annotations.is_none()
+            && !hud_snapshot::clean_recording();
         let recalibrate = u.damage.is_none()
-            && PENDING.with_borrow_mut(|state| std::mem::take(&mut state.recalibrate))
+            && PENDING.with_borrow_mut(|state| {
+                if empty && !state.capture_waiting {
+                    return false;
+                }
+                state.capture_waiting = false;
+                std::mem::take(&mut state.recalibrate)
+            })
             && self.affinities_intact();
         let remap = recalibrate && self.visible;
         if recalibrate {
@@ -1036,13 +1052,15 @@ impl Surfaces for Windows {
         if self.exclusion != Exclusion::All || !self.affinities_intact() {
             return Ok(false);
         }
-        if PENDING.with_borrow(|state| state.recalibrate) {
-            return Ok(false);
-        }
-        if !enumerate_topology().is_ok_and(|(_, revision)| self.proof_matches(revision)) {
+        if PENDING.with_borrow(|state| state.recalibrate)
+            || !enumerate_topology().is_ok_and(|(_, revision)| self.proof_matches(revision))
+        {
             // A capture can arrive before the display-change message.
             // Hide for this read and arrange a complete calibration repaint.
-            PENDING.with_borrow_mut(|state| state.recalibrate = true);
+            PENDING.with_borrow_mut(|state| {
+                state.recalibrate = true;
+                state.capture_waiting = true;
+            });
             emit(UiInput::Redraw);
             return Ok(false);
         }
@@ -1364,6 +1382,43 @@ mod tests {
         windows.panel = Layer::new(0).unwrap();
         windows.refresh_exclusion().unwrap();
         assert_eq!(windows.capture_strategy().unwrap(), CaptureStrategy::Hide);
+    }
+
+    #[test]
+    #[ignore = "requires an interactive Windows desktop supporting capture exclusion"]
+    fn an_empty_hud_defers_calibration_until_a_capture_needs_it() {
+        let mut windows = Windows::new().unwrap();
+        assert_eq!(windows.capture_strategy().unwrap(), CaptureStrategy::Native);
+        let bounds = Rect {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        };
+        let pixels = Pixmap::new(1, 1).unwrap();
+        let empty = || DrawUpdate {
+            canvas: None,
+            recording_canvas: None,
+            face: FaceKind::Companion,
+            pill_input: None,
+            ..full_draw(&pixels, bounds)
+        };
+        windows.draw_with_annotations(empty(), None).unwrap();
+        windows.set_visible(true).unwrap();
+        unsafe { procedure(windows.pill.hwnd, WM_DISPLAYCHANGE, 0, 0) };
+        windows.draw_with_annotations(empty(), None).unwrap();
+        assert!(windows.take_canvas_reset());
+        // The capture hides the HUD and asks for a fresh proof.
+        assert_eq!(windows.capture_strategy().unwrap(), CaptureStrategy::Hide);
+        windows.draw_with_annotations(empty(), None).unwrap();
+        assert!(!windows.take_canvas_reset());
+        assert_eq!(windows.capture_strategy().unwrap(), CaptureStrategy::Native);
+        // Visible content is recalibrated at once.
+        unsafe { procedure(windows.pill.hwnd, WM_DISPLAYCHANGE, 0, 0) };
+        windows
+            .draw_with_annotations(full_draw(&pixels, bounds), None)
+            .unwrap();
+        assert!(!windows.take_canvas_reset());
     }
 
     #[test]

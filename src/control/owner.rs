@@ -111,7 +111,7 @@ impl block::WorkflowScope {
 }
 
 impl Attempt {
-    fn interrupted_input(&self, started_at: Instant) -> Option<ResultMsg> {
+    pub(super) fn interrupted_input(&self, started_at: Instant) -> Option<ResultMsg> {
         let p = self.progress.lock().unwrap();
         if !matches!(
             p.dispatch,
@@ -125,13 +125,21 @@ impl Attempt {
         let reason = p
             .refusal
             .map_or("Input delivery uncertain", |code| self.refusal_detail(code));
+        let typed = self.typed.load(std::sync::atomic::Ordering::Relaxed);
+        let reason = if typed > 0 {
+            format!(
+                "{reason}. Text incomplete, stopped after {typed} characters. Read the field before typing only the missing rest"
+            )
+        } else {
+            reason.into()
+        };
         Some(ResultMsg::AppliedUnverified {
             receipt: Receipt {
                 observation_id: source.observation_id.get(),
                 started_at,
                 completed_at: Instant::now(),
             },
-            reason: reason.into(),
+            reason,
         })
     }
 
@@ -2238,6 +2246,7 @@ impl Owner {
             policy: self.policy.clone(),
             pacing: self.config.pacing,
             options: SubmitOptions::default(),
+            settle: false,
             entry: None,
             verify: self.models.verify.clone(),
             motor: self.models.motor.clone(),
@@ -2968,6 +2977,7 @@ impl Owner {
         });
         let late = self.late_protection.0.clone();
         work.options = reply.options;
+        work.settle = wants_image;
         let checkpoints = self
             .block
             .as_ref()

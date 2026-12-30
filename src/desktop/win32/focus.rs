@@ -26,8 +26,8 @@ use windows_sys::Win32::{
     },
     UI::WindowsAndMessaging::{
         EnumWindows, GA_ROOT, GetAncestor, GetForegroundWindow, GetPropW, GetWindowRect,
-        GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-        SW_RESTORE, SetForegroundWindow, ShowWindowAsync, WindowFromPoint,
+        GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsHungAppWindow, IsIconic,
+        IsWindowVisible, SW_RESTORE, SetForegroundWindow, ShowWindowAsync, WindowFromPoint,
     },
 };
 
@@ -671,6 +671,28 @@ fn parse_hwnd_id(id: &str) -> Option<usize> {
     (value != 0).then_some(value)
 }
 
+/// Windows refuses `SetForegroundWindow` to a background process. Sharing the input queue of the
+/// window in front lifts that without injecting any input. A hung window is never attached to,
+/// because that would hang this thread with it.
+fn set_foreground_attached(hwnd: HWND) -> bool {
+    use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    // SAFETY: plain window queries, and the queues are detached again before returning.
+    unsafe {
+        let front = GetForegroundWindow();
+        if front.is_null() || IsHungAppWindow(front) != 0 {
+            return false;
+        }
+        let other = GetWindowThreadProcessId(front, std::ptr::null_mut());
+        let own = GetCurrentThreadId();
+        if other == 0 || other == own || AttachThreadInput(own, other, 1) == 0 {
+            return false;
+        }
+        let accepted = SetForegroundWindow(hwnd) != 0;
+        AttachThreadInput(own, other, 0);
+        accepted
+    }
+}
+
 fn activate_hwnd(
     raw: usize,
     pin: &WindowIdentity,
@@ -706,7 +728,11 @@ fn activate_hwnd(
     }
     // Restore or an independent shell activation can still settle after a
     // rejected request. Never retry activation or accept a title match.
-    let accepted = unsafe { SetForegroundWindow(hwnd) } != 0;
+    let mut accepted = unsafe { SetForegroundWindow(hwnd) } != 0;
+    if !accepted && unsafe { GetForegroundWindow() } != hwnd {
+        check()?;
+        accepted = set_foreground_attached(hwnd);
+    }
     let deadline = Instant::now() + FOREGROUND_SETTLE_TIMEOUT;
     let mut foreground = unsafe { GetForegroundWindow() };
     while foreground != hwnd && Instant::now() < deadline {

@@ -14,11 +14,76 @@ motor = "direct"
 verify = "os"
 
 [shell]
-selected = "agy"
+selected = "claude"
 timeout_secs = 900
 
 [shells.agy]
 kind = "agy"
+desktop = "required"
+route = "native"
+
+[shells.claude]
+kind = "claude"
+desktop = "required"
+route = "native"
+
+[shells.codex]
+kind = "codex"
+desktop = "required"
+route = "native"
+
+[shells.gemini]
+kind = "gemini"
+desktop = "required"
+route = "native"
+
+[shells.opencode]
+kind = "opencode"
+desktop = "required"
+route = "native"
+
+[shells.cursor]
+kind = "cursor"
+desktop = "required"
+route = "native"
+
+[shells.copilot]
+kind = "copilot"
+desktop = "required"
+route = "native"
+
+[shells.qwen]
+kind = "qwen"
+desktop = "required"
+route = "native"
+
+[shells.goose]
+kind = "goose"
+desktop = "required"
+route = "native"
+
+[shells.droid]
+kind = "droid"
+desktop = "required"
+route = "native"
+
+[shells.grok]
+kind = "grok"
+desktop = "required"
+route = "native"
+
+[shells.cline]
+kind = "cline"
+desktop = "off"
+route = "native"
+
+[shells.kiro]
+kind = "kiro"
+desktop = "required"
+route = "native"
+
+[shells.dsh]
+kind = "dsh"
 desktop = "required"
 route = "native"
 
@@ -165,55 +230,3 @@ windows = "Microsoft.Office.EXCEL.EXE.15"
 "buka word" = { launch_app = "word" }
 "open excel" = { launch_app = "excel" }
 "buka excel" = { launch_app = "excel" }
-"close discord" = { close_app = "Discord" }
-"close the discord" = { close_app = "Discord" }
-"tutup discord" = { close_app = "Discord" }
-"close calculator" = { close_app = "Calculator" }
-"close the calculator" = { close_app = "Calculator" }
-"close kalkulator" = { close_app = "Calculator" }
-"tutup kalkulator" = { close_app = "Calculator" }
-"close notepad" = { close_app = "Notepad" }
-"close the notepad" = { close_app = "Notepad" }
-"tutup notepad" = { close_app = "Notepad" }
-"close chrome" = { close_app = "Chrome" }
-"close google chrome" = { close_app = "Chrome" }
-"close the chrome" = { close_app = "Chrome" }
-"tutup chrome" = { close_app = "Chrome" }
-"close brave" = { close_app = "Brave" }
-"close the brave" = { close_app = "Brave" }
-"tutup brave" = { close_app = "Brave" }
-"close edge" = { close_app = "Edge" }
-"close the edge" = { close_app = "Edge" }
-"tutup edge" = { close_app = "Edge" }
-"close spotify" = { close_app = "Spotify" }
-"close the spotify" = { close_app = "Spotify" }
-"tutup spotify" = { close_app = "Spotify" }
-"close vscode" = { close_app = "Visual Studio Code" }
-"close vs code" = { close_app = "Visual Studio Code" }
-"close visual studio code" = { close_app = "Visual Studio Code" }
-"tutup vscode" = { close_app = "Visual Studio Code" }
-"close explorer" = { close_app = "explorer" }
-"close file explorer" = { close_app = "explorer" }
-"tutup explorer" = { close_app = "explorer" }
-"close task manager" = { close_app = "Task Manager" }
-"close the task manager" = { close_app = "Task Manager" }
-"tutup task manager" = { close_app = "Task Manager" }
-"close settings" = { close_app = "Settings" }
-"close the settings" = { close_app = "Settings" }
-"tutup settings" = { close_app = "Settings" }
-"close terminal" = { close_app = "Terminal" }
-"close the terminal" = { close_app = "Terminal" }
-"tutup terminal" = { close_app = "Terminal" }
-"close paint" = { close_app = "Paint" }
-"tutup paint" = { close_app = "Paint" }
-"close snipping tool" = { close_app = "Snipping Tool" }
-"close store" = { close_app = "Microsoft Store" }
-"close microsoft store" = { close_app = "Microsoft Store" }
-"close steam" = { close_app = "Steam" }
-"tutup steam" = { close_app = "Steam" }
-"close roblox" = { close_app = "Roblox" }
-"tutup roblox" = { close_app = "Roblox" }
-"close word" = { close_app = "Word" }
-"tutup word" = { close_app = "Word" }
-"close excel" = { close_app = "Excel" }
-"tutup excel" = { close_app = "Excel" }
