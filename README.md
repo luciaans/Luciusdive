@@ -249,4 +249,4 @@ Desktop actions pass through the local daemon and its policy layer regardless of
 
 ## License
 
-Lucius is released under **MIT OR Apache-2.0** — see [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE). Copyright © 2026 luciaans and awe. Third-party protocol credits and upstream notices are kept in [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
+Lucius is released under **MIT OR Apache-2.0** — see [LICENSE](LICENSE) / [LICENSE-MIT](LICENSE-MIT) for MIT and [LICENSE-APACHE](LICENSE-APACHE) for Apache-2.0. Copyright © 2026 luciaans and awe. Third-party protocol credits and upstream notices are kept in [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
