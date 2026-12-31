@@ -14,7 +14,7 @@ motor = "direct"
 verify = "os"
 
 [shell]
-selected = "claude"
+selected = "opencode"
 timeout_secs = 900
 
 [shells.agy]

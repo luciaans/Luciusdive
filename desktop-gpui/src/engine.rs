@@ -175,6 +175,15 @@ fn prepare_workspace(paths: &Paths) -> io::Result<()> {
     for name in ["CLAUDE.md", "AGENTS.md", "GEMINI.md"] {
         fs::write(paths.workspace.join(name), RULES)?;
     }
+    // Keep the OpenCode default local to Lucius and preserve user overrides.
+    let opencode = paths.workspace.join("opencode.json");
+    if !opencode.with_extension("jsonc").try_exists()? {
+        match fs::File::create_new(opencode) {
+            Ok(mut file) => file.write_all(br#"{"model":"opencode/deepseek-v4.1-flash-free"}"#)?,
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(err) => return Err(err),
+        }
+    }
     let words = paths.data().join("words.txt");
     if !words.exists() {
         fs::write(words, WORDS)?;

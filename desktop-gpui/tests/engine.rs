@@ -140,6 +140,9 @@ fn starts_one_daemon_prepares_the_workspace_and_stops_it() {
     assert_eq!(started.len(), 1);
     assert!(started[0].starts_with("daemon run 1 ") && !started[0].ends_with("run 1 "));
     let workspace = lab.dir.join("workspace");
+    let opencode = fs::read(workspace.join("opencode.json")).unwrap();
+    let config: serde_json::Value = serde_json::from_slice(&opencode).unwrap();
+    assert_eq!(config["model"], "opencode/deepseek-v4.1-flash-free");
     for name in ["CLAUDE.md", "AGENTS.md", "GEMINI.md"] {
         let rules = fs::read_to_string(workspace.join(name)).unwrap();
         assert!(rules.starts_with("You are Lucius") && rules.contains("\n9. "));
@@ -510,6 +513,11 @@ fn claude_stays_open_between_commands() {
 #[test]
 fn a_model_switch_restarts_claude_and_is_kept() {
     let lab = Lab::new("model");
+    let workspace = lab.dir.join("workspace");
+    fs::create_dir_all(&workspace).unwrap();
+    let opencode = workspace.join("opencode.json");
+    let custom = r#"{"model":"custom/user-choice"}"#;
+    fs::write(&opencode, custom).unwrap();
     lab.engine.start();
     wait_for("ready", || lab.saw(|p| p.stage.as_deref() == Some("ready")));
     // It also selects Claude when another agent was in use.
@@ -530,7 +538,6 @@ fn a_model_switch_restarts_claude_and_is_kept() {
     assert_eq!(lab.count("session select claude"), 1);
     assert_eq!(lab.count("claude model opus"), 0);
     // The next start reads it, and `lucius run` finds it in the workspace settings.
-    let workspace = lab.dir.join("workspace");
     let kept = || fs::read_to_string(workspace.join("model"));
     assert_eq!(kept().unwrap(), "opus");
     let settings = fs::read_to_string(workspace.join(".claude/settings.local.json")).unwrap();
@@ -541,6 +548,7 @@ fn a_model_switch_restarts_claude_and_is_kept() {
         assert!(kept().is_err());
     }
     wait_for("sonnet", || args().contains("--model\nsonnet"));
+    assert_eq!(fs::read_to_string(opencode).unwrap(), custom);
 }
 
 #[test]

@@ -208,7 +208,10 @@ fn resolve(name: &str, args: &mut Vec<OsString>) -> Result<PathBuf, ShellError> 
             if let Some(program) = executable(&dir.join(format!("{name}.exe"))) {
                 return Ok(program);
             }
-            if let Some(entry) = node_entry(&dir, name) {
+            if let Some(entry) = npm_entry(&dir, name) {
+                if name == "opencode" {
+                    return Ok(entry);
+                }
                 let node = env::split_paths(&path)
                     .filter(|p| p.is_absolute())
                     .find_map(|p| executable(&p.join("node.exe")))
@@ -222,9 +225,10 @@ fn resolve(name: &str, args: &mut Vec<OsString>) -> Result<PathBuf, ShellError> 
 }
 
 #[cfg(windows)]
-fn node_entry(dir: &Path, name: &str) -> Option<PathBuf> {
-    // Use only a package's own declared JavaScript entry. Never execute a shim.
+fn npm_entry(dir: &Path, name: &str) -> Option<PathBuf> {
+    // Use only a package's own declared entry. Never execute a shim.
     let package = match name {
+        "opencode" => "@opencode/cli",
         "codex" => "@openai/codex",
         "claude" => "@anthropic-ai/claude-code",
         "gemini" => "@google/gemini-cli",
@@ -242,10 +246,33 @@ fn node_entry(dir: &Path, name: &str) -> Option<PathBuf> {
     let bin = &manifest["bin"];
     let relative = bin[name].as_str().or_else(|| bin.as_str())?;
     let entry = root.join(relative).canonicalize().ok()?;
-    (entry.starts_with(root)
-        && entry.is_file()
-        && matches!(entry.extension()?.to_str()?, "js" | "mjs" | "cjs"))
-    .then_some(entry)
+    let extension = entry.extension()?.to_str()?;
+    let supported = if name == "opencode" {
+        extension.eq_ignore_ascii_case("exe")
+    } else {
+        matches!(extension, "js" | "mjs" | "cjs")
+    };
+    (supported && entry.starts_with(root) && entry.is_file()).then_some(entry)
+}
+
+#[cfg(windows)]
+#[test]
+fn opencode_npm_uses_only_the_declared_native_binary_inside_the_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("node_modules/@opencode/cli");
+    fs::create_dir_all(root.join("bin")).unwrap();
+    let declared = |path: &str| {
+        let manifest = json!({"name":"@opencode/cli","bin":{"opencode":path}});
+        fs::write(root.join("package.json"), manifest.to_string()).unwrap();
+        npm_entry(dir.path(), "opencode")
+    };
+    let binary = root.join("bin/opencode.exe");
+    fs::write(&binary, []).unwrap();
+    assert_eq!(declared("./bin/opencode.exe"), binary.canonicalize().ok());
+    fs::write(root.join("bin/opencode.cmd"), []).unwrap();
+    assert_eq!(declared("./bin/opencode.cmd"), None);
+    fs::write(root.join("../outside.exe"), []).unwrap();
+    assert_eq!(declared("../outside.exe"), None);
 }
 
 // Refuse a configuration we cannot inspect instead of starting an unbound
