@@ -4,7 +4,7 @@ version = "0.5.2"
 edition = "2024"
 rust-version = "1.89"
 description = "Native Rust real-time voice and vision desktop control agent"
-repository = "https://github.com/luciaans/Lucius"
+repository = "https://github.com/luciaans/Luciusdive"
 license = "MIT OR Apache-2.0"
 
 [features]

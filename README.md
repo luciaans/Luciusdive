@@ -1,25 +1,52 @@
-# Lucius
+<div align="center">
+  <img src="assets/lucius-logo.png" alt="Lucius logo" width="220" />
+  <h1>Lucius</h1>
+  <p><strong>Talk. Type. Let any AI drive your desktop.</strong></p>
+  <p>
+    <a href="LICENSE-MIT"><img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg"></a>
+    <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows&logoColor=white">
+    <img alt="Rust 1.89+" src="https://img.shields.io/badge/rust-1.89%2B-orange?logo=rust">
+    <img alt="Speech: local and offline" src="https://img.shields.io/badge/speech-local%20%C2%B7%20offline-8A2BE2">
+  </p>
+</div>
 
-Lucius uses [DeskDive](https://github.com/lymvista/DeskDive) for desktop control. The native [GPUI](desktop-gpui) widget shows the session state, takes voice or typed commands in Indonesian and shows replies to questions.
+Lucius is a **voice-first desktop agent for Windows**. It connects the AI or coding CLI you already use — **OpenCode**, Claude Code, Codex, Gemini CLI, Cursor, and more — to your real desktop through a small native widget, local speech recognition, and a policy-checked MCP control layer.
 
-## Desktop setup
+Talk or type in Indonesian or English. Ask a question, switch agents mid-session, or tell Lucius to open an app, type into the window in front, or carry out a multi-step desktop task. Fast, predictable actions run locally without calling a model at all.
 
-Windows only. Install Rust and Claude Code, the default agent. Sign in to it once by running `claude`. Other agent CLIs are optional. Do the speech setup below, then run these commands from this checkout:
+## Highlights
 
-```sh
-cargo build --release --locked
-cargo run --release --locked --manifest-path desktop-gpui/Cargo.toml
+- **Connect any AI or CLI** — OpenCode is the default, preconfigured with `opencode/deepseek-v4.1-flash-free`. Bring Claude Code, Codex, Gemini CLI, Antigravity, Cursor, Copilot, Qwen, Goose, Droid, Grok, Cline, Kiro, DSH, or a custom ACP agent; each CLI keeps its own login and permissions.
+- **Voice-first with local speech** — Qwen3-ASR runs on your GPU through Vulkan. Audio never leaves the machine for transcription, and the model loads offline after setup.
+- **Real desktop control** — Six MCP tools expose observation, actions, annotations, and session control. Every action is checked by the local daemon before it reaches Windows.
+- **Instant local commands** — Launch and close apps, type text, save, undo/redo, copy/paste, manage tabs, search YouTube or Google, and send Discord DMs without a model in the loop.
+- **Safe by design** — The model never bypasses policy. Desktop actions require a fresh observation (`state_handle`), risky steps can ask for local confirmation, and protected actions stay protected.
+- **No telemetry** — No built-in analytics or crash uploader. Timing logs, transcripts, and clips stay on your PC.
+
+## Quick start
+
+### Requirements
+
+| | |
+| --- | --- |
+| OS | Windows 10 or 11 (the widget targets Windows; the Rust daemon, CLI, and MCP server also build on Linux and macOS) |
+| Rust | 1.89 or newer |
+| Default agent | [OpenCode](https://opencode.ai) — `opencode models` should list `opencode/deepseek-v4.1-flash-free` |
+| Speech | [uv](https://docs.astral.sh/uv/) and Python 3.12 |
+| GPU | Vulkan-capable GPU with about 2.4 GB free VRAM for the 1.7B speech model |
+
+Other agent CLIs are optional. Sign in to any CLI you plan to use the same way you normally would.
+
+### 1. Clone the repository
+
+```powershell
+git clone https://github.com/luciaans/Luciusdive.git
+cd Luciusdive
 ```
 
-The widget attaches to the native Rust daemon or starts one using [desktop/lucius.toml](desktop/lucius.toml). It stops only the daemon it started. It refuses agent commands on a daemon it did not start, because agents there run without the widget's rules and tool limits. Run `lucius daemon stop` and try again to let the widget start its own. **Daemon ready** means the local engine is available. DeskDive handles configured aliases locally and routes other requests to the selected agent. The widget uses Claude Code by default.
+### 2. Set up local speech once
 
-Type or say "pakai codex", "pakai gemini" or "use agy" to switch agents; each agent CLI uses its own signed-in account. When a task is running, say "stop" or "Lucius, <new command>" to interrupt it. Other speech is ignored. Through `agy`, the widget requests Gemini Helium Low. Set `LUCIUS_AGY_MODEL` before launch to override this choice.
-
-The widget enables `LUCIUS_AGY_AUTO_APPROVE` for its daemon. Antigravity can approve its own shell and file operations during a prompt. Native DeskDive checks still apply to desktop actions through its MCP tools.
-
-A new command resumes an ordinary paused or stopped session. DeskDive still requires local review for protected actions.
-
-The microphone button transcribes locally with Qwen3-ASR through `transcribe-cpp`, on the GPU through Vulkan. Set it up once with [uv](https://docs.astral.sh/uv/). The last command downloads the model, which [desktop/speech.py](desktop/speech.py) then loads offline:
+The last command downloads the speech model (about 2 GB). `desktop/speech.py` loads it offline afterwards.
 
 ```powershell
 uv venv target/speech --python 3.12
@@ -27,129 +54,199 @@ uv pip install --python target/speech -r desktop/requirements.txt
 target/speech/Scripts/python.exe -c "from huggingface_hub import hf_hub_download as d; d('handy-computer/Qwen3-ASR-1.7B-gguf', 'Qwen3-ASR-1.7B-Q8_0.gguf')"
 ```
 
-That model needs about 2.4 GB of video memory. With less, download `Qwen3-ASR-0.6B-Q8_0.gguf` from `handy-computer/Qwen3-ASR-0.6B-gguf` instead (about 1.1 GB, more mistakes). When both are there, the widget uses 1.7B.
+If your GPU has less VRAM, download the smaller model from `handy-computer/Qwen3-ASR-0.6B-gguf` (`Qwen3-ASR-0.6B-Q8_0.gguf`, about 1.1 GB) instead. When both exist, the widget prefers the 1.7B model.
 
-To teach it a name, edit `%APPDATA%\lucius\words.txt`. Each line is `Name = misheard, misheard`, for example `Claude Code = cloud code, cloud coden`. The next command already uses it. The name makes the recognizer expect it. A misheard form is replaced only when it matches exactly and follows a word that leads to a name, such as `buka`, `tutup`, `ke`, `di`, `pakai`, `cari` or `chat`. A one-word form must also end the sentence or stand before `di`. A form listed under two names is ignored. App names from open windows and the person in an open Discord chat are expected without a list.
+### 3. Build and launch the widget
 
-One click on the microphone turns listening on until you turn it off with a second click or Escape. It transcribes in the first pause, and the words decide how long the silence must last: 0.6 seconds for a command nothing can follow, such as "buka discord", 1.5 seconds when the sentence stops in the middle, such as "kirim halo ke", and 0.8 seconds otherwise. It listens again when the command ends. While it is on, any speech it hears can become a command, except fillers and single stray words. Commands get no reply unless they fail. Questions get an answer.
+```powershell
+cargo build --release --locked
+cargo run --release --locked --manifest-path desktop-gpui/Cargo.toml
+```
 
-With Claude Code selected, the widget keeps one `claude` process open between commands, so it starts faster and remembers the last ones. It restarts after 15 commands, 10 idle minutes, a cancel or a model change. Say or type "pakai haiku", "pakai sonnet", "pakai opus" or "model fable" to change the Claude model, and "model default" to go back to the one in your Claude Code settings. The choice is kept. That process can only use the tools of `lucius mcp`.
+Or start the built binary directly:
 
-The widget runs these commands without a model. Anything else goes to the agent.
+```powershell
+.\desktop-gpui\target\release\lucius-widget.exe
+```
 
-- `buka <app>`, `open <app>`, `tutup <app>`, `close <app>` for an installed app whose Start menu name matches unambiguously.
-- `ketik <text>`, `simpan`, `undo`, `redo`, `pilih semua`, `salin`, `tempel` in the app in front, and `tab baru`, `tutup tab` in browsers and File Explorer. They never press Enter.
-- `cari <words> di youtube` or `di google`, also as `buka youtube terus cari <words>`. It opens the results.
-- `cari <name> di discord` and `kirim <message> ke <name> di discord`. It sends only to a direct message with exactly that name, never to a channel.
+The widget starts its own daemon with `desktop/lucius.toml`, prepares `%APPDATA%\lucius\workspace`, and waits for the **Ready** status. It stops only the daemon it started. If another daemon is already running, the widget refuses agent commands on purpose — stop it first:
 
-Each command adds a line to `%APPDATA%\lucius\timing.jsonl` with its text and times in milliseconds: `endpoint_ms` (silence before it was sent), `stt_ms`, `route` (`local` or `agent`), `first_tool_ms` and `first_act_ms` (from the start of the command), `command_ms`, `total_ms` (from the end of your voice), and `why` (the failure reason, when a command failed), `steps` (each tool call and its time). The file stays on this PC and below about 256 KB.
+```powershell
+.\target\release\lucius.exe daemon stop --config desktop/lucius.toml
+```
 
-To compare what you said with what was heard, say or type "simpan rekaman suara". The last 30 microphone clips are then kept in `%APPDATA%\lucius\clips`, each with its transcript, including talk that was ignored. This is off by default and never records while the microphone is off. "stop simpan rekaman suara" turns it off and "hapus rekaman suara" deletes the clips.
+The binaries are not code-signed, so Windows SmartScreen may warn you the first time. Choose **More info → Run anyway**.
 
-Run `cargo test --locked --manifest-path desktop-gpui/Cargo.toml` to test the widget. Run `cargo install --locked --path .` to install the CLI separately.
+## Using the widget
 
-## Rust agent
+- Click the **microphone** button to start listening. Click it again or press `Esc` to stop. The widget transcribes at your first pause, and the length of that pause adapts to whether the sentence sounds finished.
+- Or click **type** / the **Talk or type** bar and type a command.
+- Ask questions and they are answered; commands are executed. Commands only report back when they fail.
 
-The reference below is adapted from DeskDive. Screenshots and measurements describe the upstream agent and exclude the widget window.
+### Local commands (no model needed)
 
-### Four ways to use Lucius
+| Command | What it does |
+| --- | --- |
+| `buka <app>` / `open <app>` | Launch an installed app with an unambiguous Start menu name |
+| `tutup <app>` / `close <app>` | Close that app |
+| `ketik <text>` | Type text into the window in front |
+| `simpan`, `undo`, `redo`, `pilih semua`, `salin`, `tempel` | Save, undo, redo, select all, copy, paste |
+| `tab baru`, `tutup tab` | New tab / close tab in browsers and File Explorer |
+| `cari <words> di youtube` / `di google` | Open search results |
+| `buka youtube terus cari <words>` | Open YouTube and search |
+| `cari <name> di discord` | Open a Discord direct message |
+| `kirim <message> ke <name> di discord` | Send a DM to an exact name — never to a channel |
 
-![Two ways to connect coding agents to Lucius: inbound stdio MCP vs outbound foreground agent_shell CLIs](assets/deskdive-agent-flow.png)
+Direct commands never press Enter on their own. `ketik` only types what you asked for.
 
-1. **Give your coding agent desktop tools over MCP**: `lucius connect claude-code` (also `codex`, `opencode`, `cursor`, `antigravity`, `github-copilot`; 6 stdio tools and `workflow_v1` up to 12 steps with per-step admission).
-2. **Launch an installed foreground agent from Lucius**: configure `agent_shell` across 14 named CLIs + `custom` (each CLI keeps its own auth and permissions; see [docs/host-protocol.md](docs/host-protocol.md#host-and-preset-compatibility-notes) for per-CLI notes).
-3. **Run locally with Ollama**: route `brain` to `http://127.0.0.1:11434`, set `max_session_micro_usd = 0` to block metered cloud calls, and keep default local `motor`/`verify` ([local-first](https://deskdive.dev/local-first/) · [cost caps](https://deskdive.dev/skydive-cost-math/)).
-4. **Live voice, annotations, or Guide mode**: highlight targets on screen without clicking a thing (`Guide` never clicks unless you switch modes).
+### Switch agents and models
 
-| Mode / policy | Behavior | Boundary |
-| --- | --- | --- |
-| `Standard` | Prompts for risky steps via local HUD `Confirm` | Default; MCP cannot approve `Confirm` |
-| `Reduced` | Skips prompts for routine edits | Explicit rules, denials, protected entry stay active |
-| `Unattended` | Also skips built-in high-impact prompts | Local startup only; pause disarms to `Standard` |
-| `Guide` | Observation and visual annotations only | Zero input injection until mode changes |
-| `Watch` | Passive condition checks (default off) | Pause can leave `Watch`/recording active until stopped |
+The default agent is **OpenCode** with DeepSeek V4.1 Flash Free. On first run the widget writes `%APPDATA%\lucius\workspace\opencode.json`:
 
----
+```json
+{"model":"opencode/deepseek-v4.1-flash-free"}
+```
 
-## Upstream measurements across 4 desktop environments
+Existing `opencode.json` or `opencode.jsonc` files in that workspace are preserved.
 
-![Lucius official release binary sizes and native platform timings](assets/deskdive-benchmarks.png)
+Say or type:
 
-Official stripped release binaries span **`14.8-19.5 MiB`** across Linux, macOS, and Windows, all below the `25 MiB` ceiling.
+- `pakai opencode`, `pakai claude`, `pakai codex`, `pakai gemini`, `use agy`
+- Also available: `cursor`, `copilot`, `qwen`, `goose`, `droid`, `grok`, `cline`, `kiro`, `dsh`
+- For Claude Code: `pakai haiku`, `pakai sonnet`, `pakai opus`, `model fable`, or `model default`
+- While a task is running: `stop` or `Lucius, <new command>` interrupts it
 
-| Platform | Binary size | Measured highlights | Current scope |
+When Claude Code is selected, the widget keeps one `claude` process warm between commands for faster responses, and restarts it after 15 commands, 10 idle minutes, a cancel, or a model change.
+
+### Teach Lucius names
+
+Edit `%APPDATA%\lucius\words.txt`. Each line maps a name to ways the recognizer tends to mishear it:
+
+```text
+Claude Code = cloud code, cloud coden, klod kod
+```
+
+A correction applies only when it matches exactly after a word that introduces a name (`buka`, `tutup`, `ke`, `di`, `pakai`, `cari`, `chat`, and similar). Names of open apps and the person in an open Discord chat are recognized without a list.
+
+### Diagnostics and voice recordings
+
+- `%APPDATA%\lucius\timing.jsonl` — one line per command with route (`local` or `agent`), timings in milliseconds, tool steps, and failure reasons. The file stays on your PC and is kept below about 256 KB.
+- Say or type `simpan rekaman suara` to keep the last 30 microphone clips in `%APPDATA%\lucius\clips` with their transcripts. This is off by default and never records while the microphone is off. `stop simpan rekaman suara` turns it off; `hapus rekaman suara` deletes the clips.
+
+## Connect your AI or CLI
+
+### Agent presets
+
+Configured shells in `desktop/lucius.toml`:
+
+| Key | Agent | Key | Agent |
 | --- | --- | --- | --- |
-| **Linux X11** | `18.51 MiB` | `5.74 ms` 1080p capture, `10.74 ms` Stop ack | Full capture, input, HUD, and local Confirm |
-| **Linux Wayland** | `18.51 MiB` | KWin `ScreenShot2` `21.24 ms`, Sway `1.0-1.5x` scaling | Capture-only; native input pending hardware pass |
-| **macOS Apple Silicon** | `14.80 MiB` | `5.6-10.6 ms p50` takeover, `60.7 ms` Vision OCR | Native capture and scaling; USB HID pending |
-| **Windows x64** | `19.50 MiB` | `2.6 ms` Escape release, `69.1 ms` UIA focus check | Native capture and input; hardware details in docs |
+| `opencode` | OpenCode (default) | `cursor` | Cursor |
+| `claude` | Claude Code | `copilot` | GitHub Copilot |
+| `codex` | Codex | `qwen` | Qwen Code |
+| `gemini` | Gemini CLI | `goose` | Goose |
+| `agy` | Antigravity | `droid` | Droid |
+| `grok` | Grok | `cline` | Cline |
+| `kiro` | Kiro | `dsh` | DSH |
 
-Complete build matrices, test suites, and hardware-gated limits: [docs/benchmarks.md](docs/benchmarks.md) · [inside-lucius](https://deskdive.dev/inside-deskdive/).
+Add your own ACP-compatible CLI with a `[shells.custom]` profile. Every profile can point at its own executable, arguments, desktop mode, and route. See [docs/configuration.md](docs/configuration.md) and [docs/host-protocol.md](docs/host-protocol.md).
 
----
+### MCP tools for coding agents
 
-## Architecture
+Connect a coding agent to Lucius as an MCP server:
 
-![Lucius four-layer architecture](assets/deskdive-how-it-works.png)
+```powershell
+lucius connect claude-code
+lucius connect codex
+lucius connect gemini-cli
+lucius connect opencode
+lucius connect cursor
+lucius connect antigravity
+lucius connect github-copilot
+```
 
-Lucius keeps safety checks outside the model. Every request from the UI, CLI, MCP host, or foreground agent passes through a single local daemon that enforces permissions and local `Confirm` gates before routing to interchangeable models and native OS backends. See [docs/architecture.md](docs/architecture.md).
+Use `lucius disconnect <host>` to remove the registration. The server exposes six tools:
 
----
+| Tool | Purpose |
+| --- | --- |
+| `desktop_observe` | Capture the screen, active window, and UI elements; returns a `state_handle` |
+| `desktop_act` | Run a validated action, update, or workflow against a fresh `state_handle` |
+| `overlay_annotate` | Draw or clear visual annotations without clicking |
+| `session_status` | Read session state, look up a result, or take a HUD command |
+| `session_resume` | Resume an ordinary paused or stopped session |
+| `session_stop` | Stop the active session |
 
-## Safety and data boundary
+Modern MCP clients start with `desktop_observe`. It returns a `state_handle` that must be passed to `desktop_act` and `session_status`; calls without one are rejected on purpose so the agent cannot act on a stale view. Actions such as `launch_app`, `open_url`, `close_app`, and `focus_window` can also be requested directly through semantic actions, with local policy checks still in force.
 
-| Command / mode | What leaves this computer | Destination |
-| --- | --- | --- |
-| `lucius self-check` | Nothing (strictly offline local checks) | Local machine |
-| `doctor` / `doctor --auth` | Unauth probes / auth HTTP catalog + WS handshakes (no media) | Configured endpoints |
-| Local `Ollama` on `127.0.0.1` | Nothing leaves device (LAN hosts DO leave device) | Loopback `127.0.0.1` |
-| Cloud HTTP / Realtime APIs | HUD-excluded frames, prompts, optional mic audio | Configured provider URL |
+Lucius uses modern MCP (`2026-07-28`) with `server/discover` and request metadata, and keeps compatibility with older clients.
 
-No built-in analytics or crash uploader. Full data-flow matrix, `zeroize` limits, and operational logging guarantees: [SECURITY.md](SECURITY.md) · [what-leaves-your-computer](https://deskdive.dev/what-leaves-your-computer/).
+### CLI and automation
 
----
+```powershell
+# Text-only run of a single prompt through the configured agent
+.\target\release\lucius.exe run --text-only --prompt "17 + 25"
 
-## Lucius vs OpenAI Skydive
+# Run with a specific config and workspace
+.\target\release\lucius.exe run --text-only --config desktop/lucius.toml --prompt "buka notepad"
 
-| Dimension | Lucius | OpenAI Skydive |
-| --- | --- | --- |
-| License | `MIT OR Apache-2.0` | Proprietary |
-| Models | Any local or cloud model across 5 roles | OpenAI models only |
-| Platforms | Linux (X11 & Wayland), macOS, Windows | macOS & Windows ChatGPT app (no Linux) |
-| Interfaces | 8-lang TUI, 18/19 CLI (`--json`), MCP, `agent_shell` | Consumer desktop app UI |
-| Distribution | Single binary (`<= 25 MiB`), BYO keys or local | Subscription tier (see dated pages) |
+# Manage the resident daemon
+.\target\release\lucius.exe daemon run --config desktop/lucius.toml
+.\target\release\lucius.exe daemon status
+.\target\release\lucius.exe daemon stop
 
-Dated pricing, regional access, and tradeoff notes: [comparison](https://deskdive.dev/openai-skydive-alternative/) · [cost math](https://deskdive.dev/skydive-cost-math/) · [EEA/UK/CH](https://deskdive.dev/openai-skydive-alternative-eu-uk/).
+# Local checks
+.\target\release\lucius.exe self-check
+.\target\release\lucius.exe doctor
+```
 
----
+Install the CLI globally with `cargo install --locked --path .`, or drive the daemon over plain stdio MCP with `lucius mcp`. More in [docs/cli-and-tui.md](docs/cli-and-tui.md), [docs/windows.md](docs/windows.md), and [docs/architecture.md](docs/architecture.md).
 
-## FAQ
+## How it works
 
-- **Do I need a GPU or paid API key?** No. `self-check`, `doctor`, and default `motor`/`verify` run without CUDA; local `Ollama` works offline on loopback.
-- **Does Lucius replace my coding agent?** No. Hosts launch `lucius mcp` keeping their providers intact, or Lucius launches an installed CLI. See [docs/host-protocol.md](docs/host-protocol.md#host-and-preset-compatibility-notes) for per-CLI compatibility.
-- **What works on Wayland, macOS, and Windows?** X11 is full-featured; Wayland is capture-only pending hardware verification; macOS and Windows run natively with documented hardware-gated items in [docs/benchmarks.md](docs/benchmarks.md).
-- **What data leaves my computer?** Only `127.0.0.1`, `::1`, and `localhost` stay on device; LAN and cloud providers receive configured payloads. See [what-leaves-your-computer](https://deskdive.dev/what-leaves-your-computer/).
-- **Can MCP approve Confirm or override Unattended?** No. `Confirm` requires a local HUD click. `Unattended` can skip built-in high-impact prompts when chosen at local startup, while denials and protected entry remain active.
+```mermaid
+flowchart LR
+    Mic["Microphone / text"] --> Widget["Lucius widget (GPUI)"]
+    Widget --> Speech["Local speech · Qwen3-ASR · Vulkan"]
+    Speech --> Daemon["Lucius daemon"]
+    Widget --> Daemon
+    Daemon -->|"Fast local commands"| Desktop["Windows desktop"]
+    Daemon -->|"Agent task"| Agent["OpenCode / Claude Code / Codex / Gemini / other CLI"]
+    Agent -->|"MCP tools"| Daemon
+    Daemon -->|"Policy, confirm, observe, act"| Desktop
+```
 
----
+- **Widget** (`desktop-gpui`) — native GPUI window, microphone control, agent switching, and session status.
+- **Speech** (`desktop/speech.py`) — local Qwen3-ASR transcription through `transcribe-cpp` on Vulkan.
+- **Daemon** (`lucius.exe`) — single local authority for routing, policy, observations, HUD, desktop actions, and session state.
+- **Agent shells** — installed CLIs launched over ACP (or their native integration) with the rules from `desktop-gpui/src/rules.md` written into the workspace.
+- **Desktop control** — [DeskDive](https://github.com/lymvista/DeskDive) capture, input, observation, and verification with Lucius policy on top.
 
-## Documentation and community
+The widget's workspace lives in `%APPDATA%\lucius\workspace` and holds the agent rules, lean Claude Code settings, the selected model, and `opencode.json`. Rules shared by every agent live in `CLAUDE.md`, `AGENTS.md`, and `GEMINI.md`.
 
-- **Guides**: [Architecture](docs/architecture.md) · [Configuration](docs/configuration.md) · [CLI &amp; TUI](docs/cli-and-tui.md) · [Host Protocol](docs/host-protocol.md) · [Realtime](docs/realtime.md) · [Session Events](docs/session-events.md) · [Benchmarks](docs/benchmarks.md) · [macOS](docs/macos.md) · [Windows](docs/windows.md) · [Wayland &amp; X11](docs/wayland.md)
-- **Web & AI**: [deskdive.dev](https://deskdive.dev/) · [v0.5.0 Note](https://deskdive.dev/notes/v0-5-architecture/) · [Privacy](https://deskdive.dev/what-leaves-your-computer/) · [`latest.json`](https://deskdive.dev/latest.json) · [`llms.txt`](https://deskdive.dev/llms.txt) · [`SKILL.md`](skills/lucius/SKILL.md)
-- **Community**: [Discussions](https://github.com/luciaans/Lucius/discussions) · [CONTRIBUTING.md](CONTRIBUTING.md) · [GOVERNANCE.md](GOVERNANCE.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [ACCESSIBILITY.md](ACCESSIBILITY.md) · [SECURITY.md](SECURITY.md#current-signing-and-audit-status) · [NOTICE](NOTICE) · [`MIT`](LICENSE-MIT) OR [`Apache-2.0`](LICENSE-APACHE)
+## Privacy and safety
 
+| Path | Leaves this computer? |
+| --- | --- |
+| Local speech recognition | No — audio is transcribed locally |
+| Direct commands and local app control | No |
+| Agent prompts and tool calls | Your chosen agent's provider receives the prompt; screen images or elements are sent only when the agent observes the desktop |
+| Telemetry / crash reports | None |
+| Timing log, clips, transcripts | Local files under `%APPDATA%\lucius` |
 
----
+Desktop actions pass through the local daemon and its policy layer regardless of which AI or CLI is selected. The widget enables `LUCIUS_AGY_AUTO_APPROVE` only for its own daemon so Antigravity can approve its own shell and file operations during a prompt; native desktop checks still apply to its MCP tools. Protected actions still require local review.
 
-## Star History
+## Documentation
 
-If Lucius saves you time or helps your agents work across the desktop, consider starring the repository.
+- [Architecture](docs/architecture.md)
+- [Configuration](docs/configuration.md)
+- [CLI and TUI](docs/cli-and-tui.md)
+- [Host protocol and MCP](docs/host-protocol.md)
+- [Windows notes](docs/windows.md)
+- [Session events](docs/session-events.md)
+- [Benchmarks](docs/benchmarks.md)
+- [Security](SECURITY.md)
+- [Accessibility](ACCESSIBILITY.md)
 
-<a href="https://www.star-history.com/#luciaans/Lucius&amp;Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=luciaans/Lucius&amp;type=Date&amp;theme=dark">
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=luciaans/Lucius&amp;type=Date">
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=luciaans/Lucius&amp;type=Date">
-  </picture>
-</a>
+## License
+
+Lucius is released under **MIT OR Apache-2.0** — see [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE). Copyright © 2026 luciaans and awe. Third-party protocol credits and upstream notices are kept in [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
