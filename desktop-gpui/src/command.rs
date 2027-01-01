@@ -152,19 +152,47 @@ pub fn web_search(text: &str) -> Option<String> {
     if MORE.is_match(query) {
         return None;
     }
-    let query: String = query
+    let query = encode(query);
+    Some(if site.eq_ignore_ascii_case("youtube") {
+        format!("https://www.youtube.com/results?search_query={query}")
+    } else {
+        format!("https://www.google.com/search?q={query}")
+    })
+}
+
+fn encode(query: &str) -> String {
+    query
         .bytes()
         .map(|byte| match byte {
             b' ' => "+".to_owned(),
             byte if byte.is_ascii_alphanumeric() => char::from(byte).to_string(),
             byte => format!("%{byte:02X}"),
         })
-        .collect();
-    Some(if site.eq_ignore_ascii_case("youtube") {
-        format!("https://www.youtube.com/results?search_query={query}")
-    } else {
-        format!("https://www.google.com/search?q={query}")
-    })
+        .collect()
+}
+
+/// "cari akun rinjai di instagram": Instagram's search results, and whether Instagram was named.
+/// Without the name it only counts while Instagram is in front.
+pub fn account_search(text: &str) -> Option<(String, bool)> {
+    static ACCOUNT: LazyLock<Regex> = LazyLock::new(|| {
+        regex(
+            r"(?i)^(?:(?:eh|hei|hey|halo|lucius|tolong|coba|please)[,\s]+)*(?:cari|cariin|carikan|search)\s+(?:akun|user|username)(?:\s+(?:(?:yang\s+)?(?:namanya|bernama)))?\s+(.+?)(\s+(?:di|on)\s+(?:instagram|ig))?(?:\s+(?:dong|ya|deh))*[.!?]*$",
+        )
+    });
+    // A second step, or another app, is for the agent.
+    static MORE: LazyLock<Regex> = LazyLock::new(|| {
+        regex(r"(?i)\b(?:terus|trus|lalu|kemudian|then|dan|and|di|on|buat|untuk|sambil)\b")
+    });
+    let found = ACCOUNT.captures(text.trim())?;
+    let name = found.get(1)?.as_str();
+    if MORE.is_match(name) {
+        return None;
+    }
+    let address = format!(
+        "https://www.instagram.com/explore/search/keyword/?q={}",
+        encode(name)
+    );
+    Some((address, found.get(2).is_some()))
 }
 
 /// The words stop where a sentence cannot, so the speaker is only thinking.
@@ -176,7 +204,13 @@ pub fn unfinished(text: &str) -> bool {
         .rsplit(|c: char| !c.is_alphanumeric())
         .next()
         .unwrap_or_default();
-    text.ends_with(',') || text.ends_with("...") || OPEN.split(' ').any(|word| word == last)
+    trails_off(&text) || OPEN.split(' ').any(|word| word == last)
+}
+
+/// The recognizer wrote that the sentence goes on.
+pub fn trails_off(text: &str) -> bool {
+    let text = text.trim();
+    text.ends_with(',') || text.ends_with("...")
 }
 
 /// Turns the saving of microphone clips on or off: "simpan rekaman suara", "stop simpan rekaman
@@ -220,6 +254,30 @@ mod tests {
             ("ke bawah lalu klik putar video", None),
         ] {
             assert_eq!(go_command(text).as_deref(), app, "{text}");
+        }
+    }
+
+    #[test]
+    fn account_searches_open_instagram_results() {
+        let url = "https://www.instagram.com/explore/search/keyword/?q=Rinjay".to_owned();
+        assert_eq!(
+            account_search("cari akun namanya Rinjay."),
+            Some((url.clone(), false))
+        );
+        assert_eq!(
+            account_search("Lucius, cariin user Rinjay di instagram dong"),
+            Some((url, true))
+        );
+        for text in [
+            "cari akun",
+            "cari akun Rinjay di discord",
+            "cari akun Rinjay terus follow",
+            "cari lagu jazz di youtube",
+            "cari akun Rinjay buat aku",
+            "cari akun Rinjay untuk tugas",
+            "cari akun Rinjay sambil nunggu",
+        ] {
+            assert_eq!(account_search(text), None, "{text}");
         }
     }
 

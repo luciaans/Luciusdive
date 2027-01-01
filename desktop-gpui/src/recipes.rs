@@ -75,6 +75,24 @@ pub enum Edit {
     Type(String),
     /// The command as spoken and its keys.
     Press(&'static str, &'static [&'static str]),
+    /// A scroll said with "N kali".
+    Repeat(Box<Edit>, u8),
+}
+
+pub fn is_scroll(edit: &Edit) -> bool {
+    match edit {
+        Edit::Press(name, _) => name.starts_with("scroll"),
+        Edit::Repeat(edit, _) => is_scroll(edit),
+        Edit::Type(_) => false,
+    }
+}
+
+/// A bare "lagi": do the last scroll once more.
+pub fn repeats(input: &str) -> bool {
+    static AGAIN: LazyLock<Regex> = LazyLock::new(|| {
+        regex(r"(?i)^(?:(?:sekali|sekarang)\s+)?lagi(?:\s+(?:dong|ya|deh|coba))*[.!]*$")
+    });
+    plain(input).is_some_and(|text| AGAIN.is_match(text))
 }
 
 const EDITS: [(&str, &[&str]); 8] = [
@@ -103,20 +121,46 @@ pub fn parse_edit(input: &str) -> Option<Edit> {
     }
     static SCROLL: LazyLock<Regex> = LazyLock::new(|| {
         regex(
-            r"(?i)^(?:(?:eh|lanjut|mau)[,\s]+)*(?:scroll|sekrol|skrol|scrol)(?:\s+(?:ke\s+)?(bawah|atas))?((?:\s+(?:tiktok|you\s?tube|shorts?|video)(?:-?nya)?(?:\s+saya)?)*)(?:\s+(?:lagi|dong|ya|deh|de|eh|lah))*[.!]*$",
+            r"(?i)^(?:(?:eh|lanjut|mau)[,\s]+)*(?:scroll|sekrol|skrol|scrol)(?:\s+(?:ke\s+)?(bawah|atas))?((?:\s+(?:tiktok|you\s?tube|shorts?|video)(?:-?nya)?(?:\s+saya)?)*)(?:[,\s]+(?:lagi|dong|ya|deh|de|eh|lah|coba|sekali|(\d+|dua|tiga|empat|lima)\s+kali))*[.!]*$",
         )
     });
-    if let Some(found) = SCROLL.captures(text) {
+    // "Scroll lagi, scroll lagi" is one request.
+    let mut parts = text
+        .split([',', '.', '!'])
+        .map(str::trim)
+        .filter(|part| !part.is_empty());
+    let first = parts.next().unwrap_or_default();
+    let said_once = if parts.all(|part| part.eq_ignore_ascii_case(first)) {
+        first
+    } else {
+        text
+    };
+    if let Some(found) = SCROLL.captures(said_once) {
         let up = found
             .get(1)
             .is_some_and(|way| way.as_str().eq_ignore_ascii_case("atas"));
         let said = found[2].to_lowercase();
         let video = said.contains("video") || said.contains("short");
-        return Some(match (up, video) {
+        let times =
+            found
+                .get(3)
+                .map_or(1, |number| match number.as_str().to_lowercase().as_str() {
+                    "dua" => 2,
+                    "tiga" => 3,
+                    "empat" => 4,
+                    "lima" => 5,
+                    digits => digits.parse::<u8>().unwrap_or(5).clamp(1, 5),
+                });
+        let press = match (up, video) {
             (true, false) => Edit::Press("scroll atas", &["PageUp"]),
             (false, false) => Edit::Press("scroll bawah", &["PageDown"]),
             (true, true) => Edit::Press("scroll video atas", &["PageUp"]),
             (false, true) => Edit::Press("scroll video bawah", &["PageDown"]),
+        };
+        return Some(if times > 1 {
+            Edit::Repeat(Box::new(press), times)
+        } else {
+            press
         });
     }
     let phrase = text.trim_end_matches(['.', '!']).to_lowercase();
@@ -138,6 +182,7 @@ fn fits(edit: &Edit, app: &str) -> bool {
     let app = app.to_lowercase();
     let explorer = app == "explorer.exe";
     match edit {
+        Edit::Repeat(edit, _) => fits(edit, &app),
         Edit::Press("tab baru" | "tutup tab", _) => {
             explorer
                 || matches!(
@@ -237,6 +282,18 @@ impl<'a, T: Transport> Desktop<'a, T> {
         Ok((text("app"), text("title")))
     }
 
+    /// One native action on an exact target.
+    fn semantic(&mut self, intent: &str, target: &str) -> Result<(), String> {
+        self.front()?;
+        self.call(
+            "desktop_act",
+            json!({ "update": { "semantic_action": {
+                "intent": intent, "target": target, "expected_effect": intent
+            } } }),
+        )?;
+        Ok(())
+    }
+
     /// The title of the Discord window in front, or an error when anything else is there.
     fn window(&mut self) -> Result<String, String> {
         let (app, title) = self.front()?;
@@ -294,7 +351,13 @@ pub fn edit(line: &mut impl Transport, edit: &Edit) -> Result<bool, String> {
     if !fits(edit, &app) {
         return Ok(false);
     }
+    let (edit, times) = match edit {
+        Edit::Repeat(edit, times) => (&**edit, *times),
+        _ => (edit, 1),
+    };
     let action = match edit {
+        // Never nested.
+        Edit::Repeat(..) => return Ok(false),
         Edit::Type(text) => json!({ "text": text }),
         // TikTok ignores arrows and page keys in Hytam, but takes the mouse wheel.
         Edit::Press(name, _)
@@ -314,7 +377,16 @@ pub fn edit(line: &mut impl Transport, edit: &Edit) -> Result<bool, String> {
         }
         Edit::Press(_, chord) => json!({ "key": { "chord": chord } }),
     };
-    desktop.call("desktop_act", json!({ "action": action }))?;
+    for turn in 0..times {
+        if turn > 0 {
+            desktop.line.pause(400);
+            // Stops when another app came to the front.
+            if desktop.front()?.0 != app {
+                break;
+            }
+        }
+        desktop.call("desktop_act", json!({ "action": action }))?;
+    }
     Ok(true)
 }
 
@@ -322,15 +394,17 @@ pub fn edit(line: &mut impl Transport, edit: &Edit) -> Result<bool, String> {
 pub fn native(line: &mut impl Transport, intent: &str, targets: &[String]) -> Result<(), String> {
     let mut desktop = Desktop::open(line)?;
     for target in targets {
-        desktop.front()?;
-        desktop.call(
-            "desktop_act",
-            json!({ "update": { "semantic_action": {
-                "intent": intent, "target": target, "expected_effect": intent
-            } } }),
-        )?;
+        desktop.semantic(intent, target)?;
     }
     Ok(())
+}
+
+/// Brings `window` to the front, and launches `app` when that does not work.
+pub fn focus(line: &mut impl Transport, window: &str, app: &str) -> Result<(), String> {
+    let mut desktop = Desktop::open(line)?;
+    desktop
+        .semantic("focus_window", window)
+        .or_else(|_| desktop.semantic("launch_app", app))
 }
 
 /// The sentence in a failed tool result, which comes as `{"status":"failed","reason":"..."}`.
@@ -368,6 +442,8 @@ mod tests {
         typed: Vec<String>,
         observed: usize,
         cancel_after: usize,
+        /// A native intent that fails.
+        refuses: &'static str,
     }
 
     fn fake(titles: &[&'static str]) -> Fake {
@@ -377,6 +453,7 @@ mod tests {
             typed: vec![],
             observed: 0,
             cancel_after: usize::MAX,
+            refuses: "",
         }
     }
 
@@ -402,6 +479,9 @@ mod tests {
                     None => action["text"].as_str().map(str::to_owned),
                 };
                 self.typed.push(text.unwrap_or_else(|| chord.join("+")));
+                if native["intent"] == self.refuses {
+                    return Ok(json!({ "isError": true, "content": [] }));
+                }
                 json!({})
             };
             Ok(json!({ "content": [{ "type": "text", "text": body.to_string() }] }))
@@ -553,6 +633,41 @@ mod tests {
         ] {
             assert_eq!(parse_edit(said), None, "{said}");
         }
+    }
+
+    #[test]
+    fn scrolls_can_be_doubled_counted_and_repeated() {
+        let down = Edit::Press("scroll bawah", &["PageDown"]);
+        for said in [
+            "scroll coba",
+            "Scroll lagi, scroll lagi.",
+            "scroll sekali lagi",
+        ] {
+            assert_eq!(parse_edit(said), Some(down.clone()), "{said}");
+        }
+        let times = |times| Some(Edit::Repeat(Box::new(down.clone()), times));
+        assert_eq!(parse_edit("scroll dua kali"), times(2));
+        assert_eq!(parse_edit("scroll 9 kali"), times(5));
+        assert_eq!(parse_edit("scroll ke bawah, scroll ke atas"), None);
+        let mut line = fake(&["x"]);
+        line.app = "chrome.exe";
+        assert_eq!(edit(&mut line, &times(3).unwrap()), Ok(true));
+        assert_eq!(line.typed.len(), 3);
+        for said in ["lagi", "Sekali lagi.", "sekarang lagi"] {
+            assert!(repeats(said), "{said}");
+        }
+        for said in ["lagi apa", "ketik lagi", "sekarang"] {
+            assert!(!repeats(said), "{said}");
+        }
+        assert!(is_scroll(&down) && !is_scroll(&Edit::Type("lagi".into())));
+    }
+
+    #[test]
+    fn a_window_that_cannot_be_focused_is_launched() {
+        let mut line = fake(&["x"]);
+        line.refuses = "focus_window";
+        assert_eq!(focus(&mut line, "0x1", "App"), Ok(()));
+        assert_eq!(line.typed, [r#"focus_window "0x1""#, r#"launch_app "App""#]);
     }
 
     #[test]

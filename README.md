@@ -242,6 +242,7 @@ The widget's workspace lives in `%APPDATA%\lucius\workspace` and holds the agent
 | --- | --- |
 | `--config <path>` or `LUCIUS_CONFIG` | Use another config instead of `desktop/lucius.toml` |
 | `LUCIUS_BIN` | Use another `lucius.exe` instead of the one found next to the project or in `target/` |
+| `LUCIUS_SPEECH_LANGUAGE` | Speech language code, default `id`. `auto` lets the model detect it. Local shortcuts understand Indonesian and English only. |
 
 ## Privacy and safety
 

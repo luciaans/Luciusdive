@@ -5,8 +5,9 @@ use crate::{
     apps::{self, StartApp},
     audio::SILENCE,
     command::{
-        Clips, agent_switch, app_command, browser_request, clips_switch, command_text, go_command,
-        interruption, model_switch, site, unfinished, verdict, web_search, without_fillers,
+        Clips, account_search, agent_switch, app_command, browser_request, clips_switch,
+        command_text, go_command, interruption, model_switch, site, trails_off, unfinished,
+        verdict, web_search, without_fillers,
     },
     log::{self, Voice},
     process::{self, SharedChild, collect, collected},
@@ -42,6 +43,8 @@ Claude Code = cloud code, cloud coden, cloud kode, cloud koden, klod kod, claude
 const QUICK: u64 = 600;
 const USUAL: u64 = 800;
 const THINKING: u64 = 1500;
+/// How long after a scroll a bare "lagi" still means it.
+const AGAIN: Duration = Duration::from_secs(30);
 const LONG: Duration = Duration::from_secs(24 * 60 * 60);
 /// Failed status checks in a row before a daemon that worked counts as gone.
 const MISSES: u32 = 3;
@@ -243,9 +246,15 @@ struct Turn {
     act: OnceLock<Duration>,
     /// Every tool call and when it came, to see where a slow command spends its time.
     steps: Mutex<Vec<(String, u64)>>,
+    /// Why something went wrong or ended early, for the timing log only.
+    notes: Mutex<Vec<String>>,
 }
 
 impl Turn {
+    fn note(&self, why: String) {
+        self.notes.lock().unwrap().push(why);
+    }
+
     fn called(&self, tool: &str) {
         let at = self.started.elapsed();
         let name = tool.rsplit("__").next().unwrap_or(tool).to_owned();
@@ -284,8 +293,8 @@ struct State {
 enum Job {
     Edit(Edit),
     Open(StartApp),
-    /// An open window to bring to the front.
-    Focus(String),
+    /// An open window to bring to the front, and its app in case that fails.
+    Focus(String, StartApp),
     /// The app's windows.
     Close(Vec<String>),
     /// The address of a web search.
@@ -323,6 +332,8 @@ pub struct Engine {
     boxes: (AtomicU64, AtomicU64),
     /// How the next command was spoken, with the moment the voice ended.
     voice: Mutex<Option<(Voice, Instant)>>,
+    /// The scroll that the last command did, and when.
+    scrolled: Mutex<Option<(Edit, Instant)>>,
 }
 
 fn stage(status: &Value) -> &str {
@@ -374,6 +385,7 @@ impl Engine {
             agent_broken: AtomicBool::new(false),
             boxes: Default::default(),
             voice: Mutex::default(),
+            scrolled: Mutex::default(),
         })
     }
 
@@ -390,7 +402,7 @@ impl Engine {
                 engine.offline(format!("Could not prepare the Lucius workspace: {error}"));
                 return;
             }
-            engine.restart_speech();
+            engine.restart_speech(None);
             engine.connect();
             while !engine.state.lock().unwrap().closed {
                 thread::sleep(Duration::from_millis(2500));
@@ -556,9 +568,10 @@ impl Engine {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
+        let rules = workspace_rules(apps::default_browser_exe().as_deref());
         for (name, default) in [
             ("LUCIUS_AGY_MODEL", "gemini-helium-low"),
-            ("LUCIUS_AGY_SYSTEM_PROMPT", RULES.trim_end()),
+            ("LUCIUS_AGY_SYSTEM_PROMPT", rules.trim_end()),
         ] {
             if env::var_os(name).is_none_or(|value| value.is_empty()) {
                 command.env(name, default);
@@ -649,15 +662,20 @@ impl Engine {
         }
     }
 
-    fn restart_speech(&self) {
+    /// Starts the recognizer, or replaces `failed` unless another caller already did.
+    fn restart_speech(&self, failed: Option<&Arc<Speech>>) {
         let mut speech = self.speech.lock().unwrap();
+        if failed.is_some_and(|failed| speech.as_ref().is_none_or(|s| !Arc::ptr_eq(s, failed))) {
+            return;
+        }
         if let Some(old) = speech.take() {
             old.close();
         }
         if !self.state.lock().unwrap().closed {
             let words = self.paths.data().join("words.txt");
-            *speech =
-                Speech::start(&self.paths.python, &self.paths.speech_script, &words).map(Arc::new);
+            let log = self.paths.data().join("speech.log");
+            *speech = Speech::start(&self.paths.python, &self.paths.speech_script, &words, &log)
+                .map(Arc::new);
         }
     }
 
@@ -696,6 +714,7 @@ impl Engine {
             tool: OnceLock::new(),
             act: OnceLock::new(),
             steps: Mutex::default(),
+            notes: Mutex::default(),
         });
         {
             let mut state = self.state.lock().unwrap();
@@ -747,6 +766,9 @@ impl Engine {
     ) {
         let voice = voice.filter(|(voice, _)| voice.text == text);
         let spoken = voice.as_ref().map(|(_, end)| turn.started - *end);
+        let mut whys = turn.notes.lock().unwrap().clone();
+        whys.extend(why);
+        let why = (!whys.is_empty()).then(|| whys.join("; "));
         let entry = json!({
             "at": log::clock(),
             "text": text,
@@ -856,8 +878,10 @@ impl Engine {
             }
         }
         let recipe = recipes::parse(text);
-        if recipe.is_none()
-            && let Some(job) = self.job(text)
+        let job = recipe.is_none().then(|| self.job(text)).flatten();
+        // Any other command ends what "lagi" refers to. A scroll sets it again.
+        self.scrolled.lock().unwrap().take();
+        if let Some(job) = job
             && let Some(reply) = self.run_job(turn, &job, &status)?
         {
             return Some(reply);
@@ -1012,7 +1036,7 @@ impl Engine {
         Ok(format!("Sekarang pakai Claude {model}."))
     }
 
-    fn start_agent(&self) -> Option<Agent> {
+    fn start_agent(&self) -> io::Result<Agent> {
         let claude = self.claude.get_or_init(|| "claude.exe".into());
         Agent::start(
             claude,
@@ -1020,9 +1044,8 @@ impl Engine {
             &self.paths.config,
             &self.paths.workspace,
             claude_model(&self.paths).as_deref(),
-            RULES,
+            &workspace_rules(apps::default_browser_exe().as_deref()),
         )
-        .ok()
     }
 
     /// Has a Claude Code process ready before the next command.
@@ -1036,7 +1059,7 @@ impl Engine {
             self.agent_broken.store(true, SeqCst);
             *agent = None;
         } else if !agent.as_ref().is_some_and(Agent::fresh) {
-            *agent = self.start_agent();
+            *agent = self.start_agent().ok();
         }
     }
 
@@ -1049,8 +1072,12 @@ impl Engine {
         status: &Value,
     ) -> Option<Option<Reply>> {
         let ready = self.agent.lock().unwrap().take().filter(Agent::fresh);
-        let Some(mut agent) = ready.or_else(|| self.start_agent()) else {
-            return Some(None);
+        let mut agent = match ready.map_or_else(|| self.start_agent(), Ok) {
+            Ok(agent) => agent,
+            Err(error) => {
+                turn.note(format!("claude did not start: {error}"));
+                return Some(None);
+            }
         };
         {
             let mut slot = turn.child.lock().unwrap();
@@ -1082,10 +1109,13 @@ impl Engine {
                 *self.agent.lock().unwrap() = Some(agent);
                 Some(verdict(&reply))
             }
-            Err(Failure::Unused) => None,
-            Err(Failure::Midway) => Some(Err(
-                "Claude berhenti di tengah perintah. Periksa hasilnya.".into(),
-            )),
+            Err(Failure::Unused(why)) => {
+                turn.note(format!("claude not used: {why}"));
+                None
+            }
+            Err(Failure::Midway(why)) => Some(Err(format!(
+                "Claude berhenti di tengah perintah ({why}). Periksa hasilnya."
+            ))),
         })
     }
 
@@ -1151,10 +1181,15 @@ impl Engine {
     }
 
     fn job(&self, text: &str) -> Option<Job> {
-        if let Some(edit) = recipes::parse_edit(text) {
+        if let Some(edit) = recipes::parse_edit(text).or_else(|| self.again(text)) {
             return Some(Job::Edit(edit));
         }
         if let Some(address) = web_search(text) {
+            return Some(Job::Search(address));
+        }
+        if let Some((address, named)) = account_search(text)
+            && (named || apps::front_titles().contains("Instagram"))
+        {
             return Some(Job::Search(address));
         }
         let apps = || self.apps.get_or_init(apps::installed);
@@ -1169,7 +1204,7 @@ impl Engine {
         let (verb, name) = app_command(text)?;
         if verb != "tutup" {
             return match apps::resolve_heard(&name, apps()) {
-                Some(app) => Some(Job::Open(app.clone())),
+                Some(app) => Some(open_or_focus(app)),
                 None => site(&name).map(|address| Job::Search(address.to_owned())),
             };
         }
@@ -1186,14 +1221,17 @@ impl Engine {
             Job::Open(app) => {
                 recipes::native(mcp, "launch_app", std::slice::from_ref(&app.id)).map(|()| true)
             }
-            Job::Focus(window) => {
-                recipes::native(mcp, "focus_window", std::slice::from_ref(window)).map(|()| true)
-            }
+            Job::Focus(window, app) => recipes::focus(mcp, window, &app.id).map(|()| true),
             Job::Close(windows) => recipes::native(mcp, "close_app", windows).map(|()| true),
             Job::Search(address) => {
                 recipes::native(mcp, "open_url", std::slice::from_ref(address)).map(|()| true)
             }
         })?;
+        if let (Job::Edit(edit), Ok(true)) = (job, &done)
+            && recipes::is_scroll(edit)
+        {
+            *self.scrolled.lock().unwrap() = Some((edit.clone(), Instant::now()));
+        }
         Some(match done {
             Ok(done) => done.then(|| Ok(String::new())),
             Err(error) => Some(Err(error)),
@@ -1249,8 +1287,16 @@ impl Engine {
     }
 
     fn cancel_turn(&self, turn: &Arc<Turn>, error: &str) {
-        if !self.current(turn) || turn.cancelled.swap(true, SeqCst) {
+        if !self.current(turn) {
             return;
+        }
+        {
+            // Locked before the flag, so the log cannot be written without the reason.
+            let mut notes = turn.notes.lock().unwrap();
+            if turn.cancelled.swap(true, SeqCst) {
+                return;
+            }
+            notes.push(error.to_owned());
         }
         let mut error = error;
         let child = turn.child.lock().unwrap().take();
@@ -1280,8 +1326,10 @@ impl Engine {
         let silence = match &command {
             Err(_) => 0,
             Ok(None) => SILENCE,
-            Ok(Some(text)) if unfinished(text) => THINKING,
+            Ok(Some(text)) if trails_off(text) => THINKING,
+            // Before `unfinished`, so "ke discord saya" does not wait.
             Ok(Some(text)) if self.is_whole(text) => QUICK,
+            Ok(Some(text)) if unfinished(text) => THINKING,
             Ok(Some(_)) => USUAL,
         };
         let stt = start.elapsed();
@@ -1300,8 +1348,13 @@ impl Engine {
             || self.is_local(&command_text(text))
             || matches!(
                 self.job(text),
-                Some(Job::Open(_) | Job::Focus(_) | Job::Edit(Edit::Press(..)))
+                Some(Job::Open(_) | Job::Focus(..) | Job::Edit(Edit::Press(..) | Edit::Repeat(..)))
             )
+    }
+
+    /// The scroll that a bare "lagi" asks for.
+    fn again(&self, text: &str) -> Option<Edit> {
+        again(self.scrolled.lock().unwrap().as_ref(), text)
     }
 
     /// Notes how a clip was heard, for the timing log and the saved clips.
@@ -1326,7 +1379,7 @@ impl Engine {
         };
         let names = apps::names_in(&apps::open_windows());
         let Some(heard) = speech.transcribe(wav, &names) else {
-            self.restart_speech();
+            self.restart_speech(Some(&speech));
             return Err(
                 "Pengenal suara berhenti dan dimulai ulang. Klik mic lagi atau ketik perintah."
                     .into(),
@@ -1341,7 +1394,7 @@ impl Engine {
     /// Fillers and stray words from the mic must not reach anything.
     fn is_request(&self, heard: &str) -> bool {
         // "ketik halo" types a filler.
-        if recipes::parse_edit(heard).is_some() {
+        if recipes::parse_edit(heard).is_some() || self.again(heard).is_some() {
             return true;
         }
         match &without_fillers(heard)[..] {
@@ -1357,7 +1410,10 @@ impl Engine {
         let turn = self.state.lock().unwrap().turn.clone()?;
         let speech = self.speech.lock().unwrap().clone()?;
         let names = apps::names_in(&apps::open_windows());
-        let heard = speech.transcribe(wav, &names)?;
+        let Some(heard) = speech.transcribe(wav, &names) else {
+            self.restart_speech(Some(&speech));
+            return None;
+        };
         if !self.current(&turn) {
             return None;
         }
@@ -1458,7 +1514,15 @@ fn open_or_focus(app: &apps::StartApp) -> Job {
     let window = apps::windows_of(app, &apps::open_windows())
         .into_iter()
         .next();
-    window.map_or_else(|| Job::Open(app.clone()), Job::Focus)
+    window.map_or_else(
+        || Job::Open(app.clone()),
+        |window| Job::Focus(window, app.clone()),
+    )
+}
+
+fn again(last: Option<&(Edit, Instant)>, text: &str) -> Option<Edit> {
+    last.filter(|(_, at)| at.elapsed() < AGAIN && recipes::repeats(text))
+        .map(|(edit, _)| edit.clone())
 }
 
 #[cfg(test)]
@@ -1474,6 +1538,18 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn lagi_repeats_only_a_recent_scroll() {
+        let scroll = Edit::Press("scroll bawah", &["PageDown"]);
+        let recent = (scroll.clone(), Instant::now());
+        assert_eq!(again(Some(&recent), "sekali lagi"), Some(scroll.clone()));
+        assert_eq!(again(Some(&recent), "buka discord"), None);
+        assert_eq!(again(None, "lagi"), None);
+        if let Some(then) = Instant::now().checked_sub(AGAIN) {
+            assert_eq!(again(Some(&(scroll, then)), "lagi"), None);
+        }
+    }
 
     #[test]
     fn stage_prefers_gates_then_the_agent_phase() {

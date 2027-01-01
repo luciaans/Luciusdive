@@ -201,6 +201,21 @@ pub fn page_titles() -> String {
     titles
 }
 
+/// The front window's own title, then those of its children.
+pub fn front_titles() -> String {
+    let mut title = [0u16; 512];
+    // SAFETY: the buffer and its length belong together, and no window only gives 0.
+    let length = unsafe {
+        GetWindowTextW(
+            GetForegroundWindow(),
+            title.as_mut_ptr(),
+            title.len() as i32,
+        )
+    };
+    let title = String::from_utf16_lossy(&title[..length.max(0) as usize]);
+    format!("{title}\n{}", page_titles())
+}
+
 /// Titled windows a user can see or restore, without this process's own.
 pub fn open_windows() -> Vec<AppWindow> {
     unsafe extern "system" fn visit(window: HWND, list: LPARAM) -> i32 {

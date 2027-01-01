@@ -23,6 +23,10 @@ const DRAFT: u64 = 320;
 const DRAFT_MAX: u64 = 10_000;
 /// The silence that ends a command until its words are known.
 pub const SILENCE: u64 = 1200;
+/// The noise floor never falls below this, because a floor of 0 can never rise again.
+const FLOOR_MIN: f32 = 0.001;
+/// A signal this loud counts as a voice before it has shown any contrast.
+const LOUD: f32 = 0.04;
 
 /// Turns a clip into what was heard and the silence in milliseconds that should end the recording.
 pub type Listener<T> = Arc<dyn Fn(&[u8]) -> (T, u64) + Send + Sync>;
@@ -39,10 +43,15 @@ pub enum Purpose {
 pub struct Endpoint {
     purpose: Purpose,
     peak: f32,
+    /// The room's own noise: it drops with the loudness at once and rises slowly.
+    floor: f32,
     voiced: u32,
     /// Ticks, and how many of them were far below the peak.
     ticks: u32,
     quiet: u32,
+    /// Quiet sound that counts as speech once the level drops far below it: how many ticks, the
+    /// loudest and the last one.
+    pending: (u32, f32, u64),
     start: u64,
     last_voice: u64,
     /// The silence that ends a command.
@@ -54,9 +63,11 @@ impl Endpoint {
         Self {
             purpose,
             peak: 0.,
+            floor: f32::INFINITY,
             voiced: 0,
             ticks: 0,
             quiet: 0,
+            pending: (0, 0., 0),
             start: 0,
             last_voice: 0,
             limit: SILENCE,
@@ -79,21 +90,40 @@ impl Endpoint {
 
     /// `now` is milliseconds since the recording started. Returns true when it should end.
     pub fn push(&mut self, rms: f32, now: u64) -> bool {
+        self.floor = rms.min(self.floor * 1.01).max(FLOOR_MIN);
         // While waiting, old clicks must not add up to speech or raise the threshold.
         if self.purpose == Purpose::Command && !self.spoke() && now - self.last_voice > 1200 {
             *self = Self {
                 start: now,
                 last_voice: self.last_voice,
+                floor: self.floor,
                 ..Self::new(self.purpose)
             };
         }
         self.peak = self.peak.max(rms);
         self.ticks += 1;
         self.quiet += u32::from(rms < self.peak * 0.3);
-        let threshold = match self.purpose {
+        let quiet_room = match self.purpose {
             Purpose::Command => (self.peak * 0.1).clamp(0.004, 0.02),
             Purpose::BargeIn => 0.02,
         };
+        // A fan louder than that must not read as speech. Half the peak is the ceiling, but only
+        // once the signal is loud or has shown contrast, or a steady fan would pass under it. A
+        // recording that starts in the middle of a quiet word is counted when the word ends.
+        let capped = quiet_room.max((self.floor * 2.35).min(self.peak * 0.5));
+        let threshold = if self.quiet > 0 || self.peak >= LOUD {
+            capped
+        } else {
+            quiet_room.max(self.floor * 2.35)
+        };
+        let (count, loudest, at) = self.pending;
+        if rms < loudest * 0.3 {
+            self.voiced += count;
+            self.last_voice = self.last_voice.max(at);
+            self.pending = (0, 0., 0);
+        } else if rms > capped && rms <= threshold {
+            self.pending = (count + 1, loudest.max(rms), now);
+        }
         if rms > threshold {
             self.voiced += 1;
             self.last_voice = now;
@@ -112,6 +142,21 @@ impl Endpoint {
 
 pub fn rms(samples: &[f32]) -> f32 {
     (samples.iter().map(|x| x * x).sum::<f32>() / samples.len().max(1) as f32).sqrt()
+}
+
+/// Loudness without the rumble below a voice, such as fans and desk thumps (80 Hz high-pass).
+fn voice_rms(samples: &[f32], rate: u32) -> f32 {
+    let keep = 1. / (1. + std::f32::consts::TAU * 80. / rate as f32);
+    let (mut last, mut out) = (samples.first().copied().unwrap_or(0.), 0.);
+    let filtered: Vec<f32> = samples
+        .iter()
+        .map(|&x| {
+            out = keep * (out + x - last);
+            last = x;
+            out
+        })
+        .collect();
+    rms(&filtered)
 }
 
 /// 0 for silence, 1 for full scale.
@@ -210,7 +255,7 @@ impl Mic {
                     let old = samples.len().saturating_sub(self.rate as usize / 2);
                     samples.drain(..old);
                 }
-                rms(&samples[samples.len().saturating_sub(WINDOW)..])
+                voice_rms(&samples[samples.len().saturating_sub(WINDOW)..], self.rate)
             };
             on_level(level(loudness));
             let now = start.elapsed().as_millis() as u64;
@@ -390,6 +435,45 @@ mod tests {
         assert!(steady(&[0.05, 0.04, 0.06].repeat(300)));
         assert!(!steady(&[0.05, 0.08, 0.06, 0.01].repeat(200)));
         assert!(!steady(&[vec![0.1; 10], vec![0.; 31]].concat()));
+    }
+
+    #[test]
+    fn a_command_ends_in_a_noisy_room() {
+        let command = |segments: &[_]| ends(Purpose::Command, segments);
+        assert_eq!(
+            command(&[(0.03, 5000), (0.2, 1000), (0.03, 5000)]),
+            Some(7240)
+        );
+    }
+
+    #[test]
+    fn a_silent_first_tick_does_not_pin_the_noise_floor() {
+        // A floor stuck at 0 would keep the fan "speaking" until the 40 s limit.
+        let end = ends(Purpose::Command, &[(0., 40), (0.03, 60_000)]);
+        assert!(end.is_some_and(|end| end < 15_000), "{end:?}");
+    }
+
+    #[test]
+    fn a_fan_before_the_first_word_is_not_speech() {
+        assert_eq!(ends(Purpose::Command, &[(0.03, 60_000)]), None);
+        assert_eq!(
+            ends(
+                Purpose::Command,
+                &[(0.03, 60_000), (0.2, 400), (0.03, 5000)]
+            ),
+            Some(61_640)
+        );
+        assert_eq!(ends(Purpose::BargeIn, &[(0.03, 10_000)]), Some(6040));
+    }
+
+    #[test]
+    fn rumble_is_quieter_than_a_voice() {
+        let tone = |hz: f32| {
+            let wave = (0..4800).map(|i| (std::f32::consts::TAU * hz * i as f32 / 48_000.).sin());
+            voice_rms(&wave.collect::<Vec<_>>(), 48_000)
+        };
+        assert!(tone(20.) < 0.25 * tone(1000.));
+        assert!(tone(1000.) > 0.6);
     }
 
     #[test]

@@ -278,6 +278,10 @@ fn cancel_stops_the_session_and_the_next_command_resumes_it() {
         (lab.count("session stop"), lab.count("session resume")),
         (1, 0)
     );
+    wait_for("the logged reason", || {
+        fs::read_to_string(lab.dir.join("timing.jsonl"))
+            .is_ok_and(|log| log.contains(r#""why":"Cancelled.""#))
+    });
     assert_eq!(lab.say("lanjut").unwrap(), "");
     assert_eq!(lab.count("session resume"), 1);
 }
@@ -341,6 +345,8 @@ fn voice_is_transcribed_and_a_broken_recognizer_restarts() {
         "Eh, oke.",
         "Halo Lucius",
         "Budi.",
+        // A clip the recognizer failed on does not restart it.
+        "!null",
     ] {
         lab.set("transcript", nothing);
         assert_eq!(hear(), Ok(None), "{nothing}");
@@ -368,6 +374,8 @@ fn the_words_decide_how_long_the_silence_must_last() {
         ("cari lagu jazz di youtube", 800),
         ("jam berapa sekarang?", 800),
         ("kirim halo ke", 1500),
+        ("ke contoso notes saya", 600),
+        ("ke contoso notes saya,", 1500),
         ("eh", 1200),
     ] {
         lab.set("transcript", heard);
@@ -436,6 +444,10 @@ fn only_the_name_or_a_stop_word_barges_in() {
     lab.set("transcript", "stop");
     assert_eq!(lab.engine.interrupt(&clip()), None, "nothing runs");
     let busy = lab.busy();
+    // A recognizer that died is started again.
+    fs::remove_file(lab.dir.join("transcript")).unwrap();
+    assert_eq!(lab.engine.interrupt(&clip()), None);
+    wait_for("the recognizer", || lab.count("speech") == 2);
     for heard in ["buka youtube", "Lucius, oke"] {
         lab.set("transcript", heard);
         assert_eq!(lab.engine.interrupt(&clip()), None, "{heard}");
@@ -466,6 +478,9 @@ fn claude_stays_open_between_commands() {
     ] {
         assert!(args.contains(part), "{part}");
     }
+    // The same rules as in the workspace, default browser included.
+    let rules = fs::read_to_string(lab.dir.join("workspace/CLAUDE.md")).unwrap();
+    assert!(args.contains(&rules));
     wait_for("the relay", || lab.count("claude relay") == 1);
     assert_eq!(lab.say("putar lagu apa saja").unwrap(), "");
     assert!(lab.saw(|p| p.stage.as_deref() == Some("observing")));
@@ -501,10 +516,10 @@ fn claude_stays_open_between_commands() {
     wait_for("a new claude", || lab.count("claude start") == 2);
 
     // After a tool call the command must not run twice. Before one, `lucius run` takes over.
+    let error = lab.say("mati di tengah").unwrap_err();
     assert!(
-        lab.say("mati di tengah")
-            .unwrap_err()
-            .contains("Periksa hasilnya")
+        error.contains("code 1") && error.contains("Periksa hasilnya"),
+        "{error}"
     );
     assert_eq!(lab.count("run mati di tengah"), 0);
     assert_eq!(lab.say("mati awal").unwrap(), "");
@@ -512,6 +527,10 @@ fn claude_stays_open_between_commands() {
     lab.set("mcp_failed", "");
     assert_eq!(lab.say("tanpa alat apa pun").unwrap(), "");
     assert_eq!(lab.count("run tanpa alat apa pun"), 1);
+    wait_for("the logged cause", || {
+        fs::read_to_string(lab.dir.join("timing.jsonl"))
+            .is_ok_and(|log| log.contains("claude not used: lucius MCP not connected"))
+    });
 }
 
 #[test]
