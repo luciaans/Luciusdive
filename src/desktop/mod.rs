@@ -747,22 +747,6 @@ impl PhysicalF8 {
     }
 }
 
-/// Native correlation for review edges. These clocks never replace the
-/// input monitor's local receipt time used for takeover.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)] // Supplied by the native review backends as they opt in.
-pub(crate) enum NativeEventOrder {
-    MacOs {
-        timestamp_ns: u64,
-        source_id: i64,
-    },
-    X11 {
-        server_time_ms: u32,
-        source_id: u16,
-        hierarchy_generation: u64,
-    },
-}
-
 #[derive(Clone, PartialEq)]
 pub struct InputEvent {
     pub source: InputSource,

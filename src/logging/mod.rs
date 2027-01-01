@@ -31,7 +31,6 @@ pub(crate) fn next_req() -> u64 {
 }
 
 /// Mint once when starting a session, independent of its protocol UUID.
-#[allow(dead_code)] // Session wiring is separate from subscriber installation.
 pub(crate) fn session_tag() -> String {
     record::session_tag()
 }
