@@ -3,6 +3,8 @@ use regex::Regex;
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
+use crate::apps;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recipe {
     pub chat: String,
@@ -101,17 +103,20 @@ pub fn parse_edit(input: &str) -> Option<Edit> {
     }
     static SCROLL: LazyLock<Regex> = LazyLock::new(|| {
         regex(
-            r"(?i)^(?:(?:eh|lanjut)[,\s]+)*(?:scroll|sekrol|skrol|scrol)(?:\s+(?:ke\s+)?(bawah|atas))?(?:\s+(?:tiktok|video)(?:nya)?(?:\s+saya)?)?(?:\s+(?:lagi|dong|ya|deh|eh))*[.!]*$",
+            r"(?i)^(?:(?:eh|lanjut|mau)[,\s]+)*(?:scroll|sekrol|skrol|scrol)(?:\s+(?:ke\s+)?(bawah|atas))?((?:\s+(?:tiktok|you\s?tube|shorts?|video)(?:-?nya)?(?:\s+saya)?)*)(?:\s+(?:lagi|dong|ya|deh|de|eh|lah))*[.!]*$",
         )
     });
     if let Some(found) = SCROLL.captures(text) {
         let up = found
             .get(1)
             .is_some_and(|way| way.as_str().eq_ignore_ascii_case("atas"));
-        return Some(if up {
-            Edit::Press("scroll atas", &["PageUp"])
-        } else {
-            Edit::Press("scroll bawah", &["PageDown"])
+        let said = found[2].to_lowercase();
+        let video = said.contains("video") || said.contains("short");
+        return Some(match (up, video) {
+            (true, false) => Edit::Press("scroll atas", &["PageUp"]),
+            (false, false) => Edit::Press("scroll bawah", &["PageDown"]),
+            (true, true) => Edit::Press("scroll video atas", &["PageUp"]),
+            (false, true) => Edit::Press("scroll video bawah", &["PageDown"]),
         });
     }
     let phrase = text.trim_end_matches(['.', '!']).to_lowercase();
@@ -119,6 +124,12 @@ pub fn parse_edit(input: &str) -> Option<Edit> {
         .iter()
         .find(|(name, _)| *name == phrase)
         .map(|(name, chord)| Edit::Press(name, chord))
+}
+
+/// A Shorts title looks like any video title, so every titled YouTube page gets arrows.
+/// The home page is titled just "YouTube" and keeps the page keys.
+fn short_videos(name: &str, title: &str) -> bool {
+    title.contains(" - YouTube") || title.contains("YouTube") && name.contains("video")
 }
 
 /// Whether the keys mean in `app` what the phrase says. Ctrl+C stops a program in a terminal,
@@ -285,8 +296,19 @@ pub fn edit(line: &mut impl Transport, edit: &Edit) -> Result<bool, String> {
     }
     let action = match edit {
         Edit::Type(text) => json!({ "text": text }),
-        // TikTok goes to the next video with an arrow. A page key skips nothing there.
-        Edit::Press(name, _) if name.starts_with("scroll") && title.contains("TikTok") => {
+        // TikTok ignores arrows and page keys in Hytam, but takes the mouse wheel.
+        Edit::Press(name, _)
+            if name.starts_with("scroll") && title.contains("TikTok")
+                || name.starts_with("scroll") && apps::page_titles().contains("TikTok") =>
+        {
+            let delta = if name.ends_with("atas") { 1 } else { -1 };
+            json!({ "scroll": { "target": { "point": { "x": 0.5, "y": 0.5 } }, "delta": delta } })
+        }
+        // YouTube Shorts goes to the next video with an arrow, not a page key.
+        Edit::Press(name, _)
+            if name.starts_with("scroll")
+                && short_videos(name, &format!("{title}\n{}", apps::page_titles())) =>
+        {
             let arrow = if name.ends_with("atas") { "Up" } else { "Down" };
             json!({ "key": { "chord": [arrow] } })
         }
@@ -510,6 +532,20 @@ mod tests {
             parse_edit("scroll ke atas"),
             Some(Edit::Press("scroll atas", &["PageUp"]))
         );
+        for said in [
+            "scroll videonya",
+            "scroll video YouTube-nya.",
+            "scroll shorts lagi",
+        ] {
+            let down = Some(Edit::Press("scroll video bawah", &["PageDown"]));
+            assert_eq!(parse_edit(said), down, "{said}");
+        }
+        let youtube = "Lucu - YouTube - Hytam";
+        assert!(short_videos("scroll video bawah", youtube));
+        assert!(short_videos("scroll bawah", youtube));
+        assert!(!short_videos("scroll bawah", "(3) YouTube - Hytam"));
+        assert_eq!(parse_edit("mau scroll deh."), parse_edit("scroll lagi"));
+        assert!(!short_videos("scroll video bawah", "Video - Notepad"));
         for said in [
             "scroll sampai ketemu video kucing",
             "scroll lalu klik like",
