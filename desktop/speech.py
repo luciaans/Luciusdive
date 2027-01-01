@@ -18,7 +18,7 @@ MODELS_BY_CHOICE = [("handy-computer/Qwen3-ASR-1.7B-gguf", "Qwen3-ASR-1.7B-Q8_0.
 WORDS = ["Lucius", "buka", "tutup", "open", "close", "stop", "cari", "kirim", "Calculator", "kalkulator", "Discord", "Spotify", "Brave", "Roblox",
          "Notepad", "Chrome", "Edge", "File Explorer", "Steam", "Task Manager", "Settings", "Terminal",
          "Paint", "Word", "Excel", "VS Code", "YouTube", "Claude", "Codex", "Gemini",
-         "Haiku", "Sonnet", "Opus"]
+         "Haiku", "Sonnet", "Opus", "TikTok", "Instagram", "scroll"]
 
 # Names and verbs as the model writes them when an Indonesian accent bends the English word.
 # Only listed spellings are repaired, and none of them is a real word or another app's name.
@@ -41,6 +41,10 @@ MODELS = {heard: model for model, forms in MODELS.items() for heard in forms.spl
 HERDR = re.compile(r"\b(ke|di|buka|tutup|open|close)\s*(?:herder|herdar|hurder|herdir|herdr)\b", re.I)
 
 
+# "tik tak" is also a clock, so it changes only after a word that leads to an app.
+TIKTOK = re.compile(r"\b(scroll|ke|di|buka|tutup|open|close)\s+(?:tik ?tak|tiktak|tik tok)\b", re.I)
+
+
 # Words the model spells its own way. These spellings mean nothing else.
 NAMES = {"funkot": re.compile(r"\b(?:fangcot|fangkot|fankot|funcot|fungkot)\b", re.I)}
 
@@ -48,6 +52,7 @@ NAMES = {"funkot": re.compile(r"\b(?:fangcot|fangkot|fankot|funcot|fungkot)\b", 
 def correct(text):
     """Repair a misheard verb and app name, only when the pair reads as an app command."""
     text = HERDR.sub(r"\1 Herdr", text)
+    text = TIKTOK.sub(r"\1 TikTok", text)
     for name, heard in NAMES.items():
         text = heard.sub(name, text)
     model = re.match(r"^(.*\b(?:pakai|pake|ganti ke|use|switch to|model))( (?:claude|cloud|klod|klaud))? ([a-z]+)([.!?]*)$", text, re.I)
@@ -96,6 +101,12 @@ def repair(text, repairs):
     return text
 
 
+def speech_language(setting):
+    """Indonesian unless the user names another code. "auto" lets the model detect it."""
+    setting = (setting or "").strip().lower() or "id"
+    return None if setting == "auto" else setting
+
+
 def without_echo(text, vocabulary):
     """After a name from the vocabulary the model can go on and recite the rest of it."""
     said = text.rstrip(".,!? ")
@@ -114,6 +125,8 @@ if "--check" in sys.argv:
     assert correct("keherder saya orang") == "ke Herdr saya orang"
     assert correct("putar lagu fangcot") == "putar lagu funkot"
     assert correct("Coba buka herder.") == "Coba buka Herdr."
+    assert correct("scroll tik tak.") == "scroll TikTok."
+    assert correct("bunyi tik tak jam") == "bunyi tik tak jam"
     for same in ["anjing herder saya", "pakai cloud storage", "pakai opas", "baca haiko", "tutup teams", "close world", "kalo discord", "kalo nanti", "closed discord", "buka brief",
                  "buka worldd", "Kirim hitam ke kopi susu."]:
         assert correct(same) == same, same
@@ -137,6 +150,9 @@ if "--check" in sys.argv:
         assert repair(same, repairs) == same, same
     assert without_echo("Buka Claude Code raka Budi.", ["Edge", "Claude Code", "raka", "Budi"]) == "Buka Claude Code"
     assert without_echo("Buka raka.", ["Claude Code", "raka"]) == "Buka raka."
+    assert speech_language(None) == "id"
+    assert speech_language(" Auto ") is None
+    assert speech_language("ja") == "ja"
     sys.exit(print("speech check OK"))
 
 
@@ -169,9 +185,10 @@ def user_words(path, cache={}):
         return [], []
 
 
+LANGUAGE = speech_language(os.environ.get("LUCIUS_SPEECH_LANGUAGE"))
 model = transcribe_cpp.Model(downloaded())
 session = model.session()
-session.run(np.zeros(16000, dtype=np.float32), language="id")  # the first run compiles GPU shaders
+session.run(np.zeros(16000, dtype=np.float32), language=LANGUAGE)  # the first run compiles GPU shaders
 print("ready", flush=True)
 for line in sys.stdin:
     try:
@@ -186,7 +203,7 @@ for line in sys.stdin:
         # The model invents words for silence, so very quiet clips are dropped.
         text = ""
         if audio.size and np.abs(audio).max() > 0.02:
-            text = session.run(audio, language="id", vocabulary=vocabulary).text.strip()
+            text = session.run(audio, language=LANGUAGE, vocabulary=vocabulary).text.strip()
             text = correct(repair(without_echo(text, vocabulary), repairs))
         # On unclear audio the model can echo the vocabulary back. No real command names this many.
         if sum(word in text for word in vocabulary) > 6:

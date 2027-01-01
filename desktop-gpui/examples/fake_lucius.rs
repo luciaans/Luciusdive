@@ -262,6 +262,12 @@ fn speech(dir: &Dir) {
         if !dir.exists("transcript") {
             exit(1);
         }
-        println!("{}", json!(dir.read("transcript", "")));
+        let text = dir.read("transcript", "");
+        if text == "!null" {
+            // A library's chatter, then a clip it failed on.
+            println!("loading\nnull");
+        } else {
+            println!("{}", json!(text));
+        }
     }
 }

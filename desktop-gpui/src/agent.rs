@@ -32,11 +32,22 @@ const READY: &str = "ready";
 fn needs_screen(text: &str) -> bool {
     static SCREEN: LazyLock<regex::Regex> = LazyLock::new(|| {
         regex::Regex::new(
-            r"(?i)\b(?:layar|screen|klik|click|tombol|button|jendela|scroll|gulir|menu|halaman)(?:nya)?\b",
+            r"(?i)\b(?:layar|screen|klik|click|tombol|button|jendela|scroll|gulir)(?:nya)?\b|\bapa\s+(?:nih|ini)\b|\borang\s+(?:ini|seperti ini|kayak gini)\b",
         )
         .expect("a valid pattern")
     });
-    SCREEN.is_match(text)
+    // These also come up in plain talk, so they need a pointing word, a question or a verb.
+    static NOUN: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?i)\b(?:menu|halaman|foto|gambar|video|postingan|akun)(?:nya)?\b")
+            .expect("a valid pattern")
+    });
+    static POINTED: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?i)\b(?:menu|halaman|foto|gambar|video|postingan|akun)nya\b|\b(?:ini|itu|apa|siapa|this|that|what|who|buka|tutup|lihat|liat|cek|baca|pilih|tekan|putar|play|open|like|simpan|hapus)\b",
+        )
+        .expect("a valid pattern")
+    });
+    SCREEN.is_match(text) || NOUN.is_match(text) && POINTED.is_match(text)
 }
 
 fn send(pipe: &Mutex<ChildStdin>, message: &Value) -> io::Result<()> {
@@ -45,10 +56,27 @@ fn send(pipe: &Mutex<ChildStdin>, message: &Value) -> io::Result<()> {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failure {
-    /// It failed before it used any tool, so another way may still run the command.
-    Unused,
+    /// It failed before it used any tool, so another way may still run the command. Holds a short
+    /// reason without anything said or seen.
+    Unused(String),
     /// It failed after it may have changed something.
-    Midway,
+    Midway(String),
+}
+
+impl Failure {
+    fn after(acted: bool, why: String) -> Self {
+        if acted {
+            Self::Midway(why)
+        } else {
+            Self::Unused(why)
+        }
+    }
+}
+
+/// Why a `result` frame is no answer, without its text.
+fn result_reason(frame: &Value) -> String {
+    let subtype = frame["subtype"].as_str().unwrap_or("unknown");
+    format!("result {subtype}, is_error {}", frame["is_error"] == true)
 }
 
 pub struct Agent {
@@ -253,24 +281,30 @@ impl Agent {
         let message = json!({
             "type": "user", "message": { "role": "user", "content": content }
         });
-        send(&self.stdin, &message).map_err(|_| Failure::Unused)?;
-        let mut failure = Failure::Unused;
+        send(&self.stdin, &message)
+            .map_err(|e| Failure::Unused(format!("could not write to claude: {}", e.kind())))?;
+        let mut acted = false;
         loop {
             let Ok(mut frame) = self.frames.recv() else {
-                return Err(failure);
+                let why = process::wait(&self.child, Duration::from_secs(1)).map_or_else(
+                    || "claude closed its output".to_owned(),
+                    |code| format!("claude exited with code {code}"),
+                );
+                return Err(Failure::after(acted, why));
             };
             match frame["type"].as_str() {
                 // Without its server it has no tools and could only talk.
                 Some("system") if frame["subtype"] == "init" => {
                     if frame["mcp_servers"][0]["status"] != "connected" {
-                        return Err(Failure::Unused);
+                        let why = "lucius MCP not connected".to_owned();
+                        return Err(Failure::after(acted, why));
                     }
                 }
                 Some("assistant") => {
                     let parts = frame["message"]["content"].as_array();
                     for part in parts.into_iter().flatten() {
                         if part["type"] == "tool_use" {
-                            failure = Failure::Midway;
+                            acted = true;
                             on_tool(part["name"].as_str().unwrap_or_default());
                         }
                     }
@@ -283,7 +317,7 @@ impl Agent {
                         {
                             Ok(text)
                         }
-                        _ => Err(failure),
+                        _ => Err(Failure::after(acted, result_reason(&frame))),
                     };
                 }
                 _ => {}
@@ -315,7 +349,16 @@ fn relayed(request: Value, message: Value) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::needs_screen;
+    use super::{Failure, needs_screen, result_reason};
+    use serde_json::json;
+
+    #[test]
+    fn a_failure_names_its_cause_but_not_the_answer() {
+        let frame = json!({ "subtype": "error_during_execution", "is_error": true, "result": "x" });
+        let why = result_reason(&frame);
+        assert_eq!(why, "result error_during_execution, is_error true");
+        assert_eq!(Failure::after(true, why.clone()), Failure::Midway(why));
+    }
 
     #[test]
     fn only_words_about_the_screen_bring_it_along() {
@@ -325,6 +368,10 @@ mod tests {
             "Scroll ke bawah dikit",
             "buka menunya",
             "what does this button do",
+            "foto apa nih di merapi uncover?",
+            "Kamu suka nggak orang seperti ini?",
+            "siapa di video itu",
+            "buka halaman kedua",
         ] {
             assert!(needs_screen(text), "{text}");
         }
@@ -333,6 +380,8 @@ mod tests {
             "nanti malam kita makan apa",
             "buka spotify",
             "menurut kamu gimana",
+            "nanti kita nonton video",
+            "aku lupa password akun",
             "",
         ] {
             assert!(!needs_screen(text), "{text}");
