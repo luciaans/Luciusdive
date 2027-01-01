@@ -14,6 +14,19 @@ Lucius is a **voice-first desktop agent for Windows**. It connects the AI or cod
 
 Talk or type in Indonesian or English. Ask a question, switch agents mid-session, or tell Lucius to open an app, type into the window in front, or carry out a multi-step desktop task. Fast, predictable actions run locally without calling a model at all.
 
+## Contents
+
+- [Highlights](#highlights)
+- [Quick start](#quick-start)
+- [Using the widget](#using-the-widget)
+- [Connect your AI or CLI](#connect-your-ai-or-cli)
+- [How it works](#how-it-works)
+- [Privacy and safety](#privacy-and-safety)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
+- [Documentation](#documentation)
+- [License](#license)
+
 ## Highlights
 
 - **Connect any AI or CLI** — OpenCode is the default, preconfigured with `opencode/deepseek-v4.1-flash-free`. Bring Claude Code, Codex, Gemini CLI, Antigravity, Cursor, Copilot, Qwen, Goose, Droid, Grok, Cline, Kiro, DSH, or a custom ACP agent; each CLI keeps its own login and permissions.
@@ -27,7 +40,7 @@ Talk or type in Indonesian or English. Ask a question, switch agents mid-session
 
 ### Requirements
 
-| | |
+| Need | Details |
 | --- | --- |
 | OS | Windows 10 or 11 (the widget targets Windows; the Rust daemon, CLI, and MCP server also build on Linux and macOS) |
 | Rust | 1.89 or newer |
@@ -79,7 +92,7 @@ The binaries are not code-signed, so Windows SmartScreen may warn you the first 
 
 ## Using the widget
 
-- Click the **microphone** button to start listening. Click it again or press `Esc` to stop. The widget transcribes at your first pause, and the length of that pause adapts to whether the sentence sounds finished.
+- Click the **microphone** button to start listening. Click it again or press `Esc` to stop. The widget transcribes at your first pause. It waits about 0.6 s after a command that nothing can follow, 0.8 s after most sentences, and 1.5 s when you stop mid-sentence.
 - Or click **type** / the **Talk or type** bar and type a command.
 - Ask questions and they are answered; commands are executed. Commands only report back when they fail.
 
@@ -101,13 +114,13 @@ Direct commands never press Enter on their own. `ketik` only types what you aske
 
 ### Switch agents and models
 
-The default agent is **OpenCode** with DeepSeek V4.1 Flash Free. On first run the widget writes `%APPDATA%\lucius\workspace\opencode.json`:
+The default agent is **OpenCode** with DeepSeek V4.1 Flash Free. The widget writes `%APPDATA%\lucius\workspace\opencode.json` on every start:
 
 ```json
-{"model":"opencode/deepseek-v4.1-flash-free"}
+{"model":"opencode/deepseek-v4.1-flash-free","permission":{"*":"deny","lucius_*":"allow"}}
 ```
 
-Existing `opencode.json` or `opencode.jsonc` files in that workspace are preserved.
+Your model and other settings are kept. The `permission` block is always reset, so OpenCode can use only the Lucius desktop tools, not its own shell, file or web tools.
 
 Say or type:
 
@@ -223,6 +236,13 @@ flowchart LR
 
 The widget's workspace lives in `%APPDATA%\lucius\workspace` and holds the agent rules, lean Claude Code settings, the selected model, and `opencode.json`. Rules shared by every agent live in `CLAUDE.md`, `AGENTS.md`, and `GEMINI.md`.
 
+### Widget overrides
+
+| Setting | Effect |
+| --- | --- |
+| `--config <path>` or `LUCIUS_CONFIG` | Use another config instead of `desktop/lucius.toml` |
+| `LUCIUS_BIN` | Use another `lucius.exe` instead of the one found next to the project or in `target/` |
+
 ## Privacy and safety
 
 | Path | Leaves this computer? |
@@ -233,7 +253,44 @@ The widget's workspace lives in `%APPDATA%\lucius\workspace` and holds the agent
 | Telemetry / crash reports | None |
 | Timing log, clips, transcripts | Local files under `%APPDATA%\lucius` |
 
-Desktop actions pass through the local daemon and its policy layer regardless of which AI or CLI is selected. The widget enables `LUCIUS_AGY_AUTO_APPROVE` only for its own daemon so Antigravity can approve its own shell and file operations during a prompt; native desktop checks still apply to its MCP tools. Protected actions still require local review.
+Desktop actions pass through the local daemon and its policy layer regardless of which AI or CLI is selected. The widget does not auto-approve Antigravity's own shell and file operations. Set `LUCIUS_AGY_AUTO_APPROVE=1` yourself to allow them. Protected actions still require local review.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| Widget says another Lucius is already running | Run `.\target\release\lucius.exe daemon stop`, then try again. |
+| Widget cannot start `lucius.exe` | Run `cargo build --release --locked` in the repository root, or set `LUCIUS_BIN`. |
+| Speech does not start | Run the three commands in [step 2](#2-set-up-local-speech-once) from the repository root. The widget expects `target/speech/Scripts/python.exe` and a downloaded model. |
+| Not enough GPU memory | Download the 0.6B model and remove the 1.7B one from your Hugging Face cache. |
+| Speech ignores you | Very quiet clips are dropped on purpose. Raise the microphone level. |
+| English sentences are misheard | The recognizer runs in Indonesian mode with English app names. Type the command instead. |
+| A name is always misheard | Add it to `%APPDATA%\lucius\words.txt` (see [Teach Lucius names](#teach-lucius-names)). |
+| Default agent fails | Check that `opencode models` lists `opencode/deepseek-v4.1-flash-free`. |
+| Anything else | Run `lucius.exe doctor` and `lucius.exe self-check`, then read `%APPDATA%\lucius\timing.jsonl`. |
+
+## Development
+
+```text
+src/            Rust daemon, CLI, MCP server, policy, desktop backends
+desktop-gpui/   Native Windows widget (separate Cargo project)
+desktop/        Widget config, speech worker, Python requirements
+tests/          Integration suites
+docs/           Reference documentation
+engine/         Python model engines (dexter, grounder, vlx)
+scripts/        Installers
+```
+
+Run the same checks as CI before you open a pull request. Tests use [cargo-nextest](https://nexte.st).
+
+```powershell
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo nextest run --locked --profile ci
+cargo test --locked --doc
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution tracks and [GOVERNANCE.md](GOVERNANCE.md) for platform priorities.
 
 ## Documentation
 
