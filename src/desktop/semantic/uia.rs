@@ -156,7 +156,8 @@ enum Query {
     },
     #[cfg(windows)]
     Editor {
-        classify: bool,
+        /// Return the element only if it is what a click at this pixel hits.
+        at: Option<(i32, i32)>,
     },
     Snapshot {
         binding: SurfaceBindingRef,
@@ -429,6 +430,7 @@ impl super::SemanticCoordinator {
     pub(crate) async fn focused_editor(
         &self,
         session: Option<&mut EditorSession>,
+        at: Option<(i32, i32)>,
     ) -> Result<(WindowIdentity, bool, Option<Element>), EntryReason> {
         let client = Client {
             executable: HELPER_EXE.get().ok_or(EntryReason::Unsupported)?,
@@ -441,7 +443,7 @@ impl super::SemanticCoordinator {
                     match session {
                         Some(session) => session.sample(&OsSupervisor, client.executable).await,
                         None => client
-                            .query(Query::Editor { classify: true })
+                            .query(Query::Editor { at })
                             .await
                             .map(|(_, reply)| reply),
                     }
@@ -729,7 +731,7 @@ mod native {
     };
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows::Win32::{
-        Foundation::{E_ACCESSDENIED, HWND},
+        Foundation::{E_ACCESSDENIED, HWND, POINT},
         System::{
             Com::{
                 CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
@@ -747,7 +749,8 @@ mod native {
             UIA_IsTextPatternAvailablePropertyId, UIA_IsValuePatternAvailablePropertyId,
             UIA_ListControlTypeId, UIA_MenuBarControlTypeId, UIA_PROPERTY_ID,
             UIA_PaneControlTypeId, UIA_StatusBarControlTypeId, UIA_TabControlTypeId,
-            UIA_ToolBarControlTypeId, UIA_TreeControlTypeId, UIA_WindowControlTypeId,
+            UIA_TextControlTypeId, UIA_ToolBarControlTypeId, UIA_TreeControlTypeId,
+            UIA_WindowControlTypeId,
         },
     };
     use windows_sys::Win32::{
@@ -1208,7 +1211,7 @@ mod native {
     pub(super) fn editors() -> io::Result<()> {
         let (uia, _apartment) = automation().map_err(|_| io::ErrorKind::Other)?;
         let result = serve_editor(io::stdin().lock(), io::stdout().lock(), || {
-            focused_entry(&uia, Some(false)).unwrap_or_else(Reply::Unavailable)
+            focused_entry(&uia, Some(false), None).unwrap_or_else(Reply::Unavailable)
         });
         drop(uia);
         result
@@ -1231,8 +1234,8 @@ mod native {
                 Err(DesktopError::Unavailable(message)) => Reply::ButtonUnavailable(message),
                 Err(_) => Reply::Unavailable(EntryReason::QueryFailed),
             }),
-            Query::FocusedEntry => focused_entry(&uia, None),
-            Query::Editor { classify } => focused_entry(&uia, Some(classify)),
+            Query::FocusedEntry => focused_entry(&uia, None, None),
+            Query::Editor { at } => focused_entry(&uia, Some(true), at),
             Query::Snapshot {
                 binding,
                 topology_revision,
@@ -1411,7 +1414,35 @@ mod native {
         element
     }
 
-    fn focused_entry(uia: &IUIAutomation, classify: Option<bool>) -> Result<Reply, EntryReason> {
+    /// Whether a click at this pixel lands on the focused editor. A control
+    /// drawn over or inside the editor has its own type and never counts.
+    fn hits_editor(
+        uia: &IUIAutomation,
+        focus: &IUIAutomationElement,
+        (x, y): (i32, i32),
+    ) -> windows::core::Result<bool> {
+        let _pixels = win32::PhysicalPixels::enter()?;
+        let walker = unsafe { uia.RawViewWalker() }?;
+        let mut hit = unsafe { uia.ElementFromPoint(POINT { x, y }) }?;
+        for _ in 0..16 {
+            if unsafe { uia.CompareElements(focus, &hit) }?.as_bool() {
+                return Ok(true);
+            }
+            if ![UIA_TextControlTypeId, UIA_GroupControlTypeId]
+                .contains(&unsafe { hit.CurrentControlType() }?)
+            {
+                return Ok(false);
+            }
+            hit = unsafe { walker.GetParentElement(&hit) }?;
+        }
+        Ok(false)
+    }
+
+    fn focused_entry(
+        uia: &IUIAutomation,
+        classify: Option<bool>,
+        at: Option<(i32, i32)>,
+    ) -> Result<Reply, EntryReason> {
         let (_, window) = win32::foreground_identity().ok_or(EntryReason::NoValue)?;
         let focus = unsafe { uia.GetFocusedElement() }.map_err(reason)?;
         let protected = boolean(uia, &focus, UIA_IsPasswordPropertyId, || true)?;
@@ -1425,6 +1456,11 @@ mod native {
                 return Err(EntryReason::FocusChanged);
             }
             element = classify.map(|classify| editor(uia, &focus, classify));
+            if let Some(point) = at
+                && !hits_editor(uia, &focus, point).map_err(reason)?
+            {
+                element = None;
+            }
             let current = unsafe { uia.GetFocusedElement() }.map_err(reason)?;
             if !unsafe { uia.CompareElements(&focus, &current) }
                 .map_err(reason)?

@@ -11,8 +11,8 @@ use futures::{
 };
 use gpui_kit::{
     Animation, AnimationExt, AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, Div,
-    Entity, Font, FontWeight, Hsla, Image, ImageFormat, IntoElement, Render, Role, SharedString,
-    SpringAnimation, SpringConfig, Subscription, Task, TestSupportExt, TextRun, TitlebarOptions,
+    Entity, Font, FontWeight, Hsla, Image, ImageFormat, IntoElement, MouseDownEvent, Pixels, Point,
+    Render, Role, SharedString, Subscription, Task, TestSupportExt, TextRun, TitlebarOptions,
     WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowKind,
     WindowOptions,
     assets::IconName,
@@ -52,6 +52,7 @@ use windows_sys::Win32::{
             GWL_EXSTYLE, GWL_STYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect,
             SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
             SetWindowLongPtrW, SetWindowPos, WS_CAPTION, WS_EX_NOACTIVATE, WS_POPUP, WS_VISIBLE,
+            WindowFromPoint,
         },
     },
 };
@@ -62,6 +63,8 @@ pub const WIDTH: f32 = 360.;
 pub const HEIGHT: f32 = VOICE_HEIGHT + SAID_HEIGHT;
 /// Shown height at rest: the input bar and its caption.
 const BAR_HEIGHT: f32 = 88.;
+/// What the caption takes of it. Most of the time there is none.
+const CAPTION_HEIGHT: f32 = 26.;
 /// Shown height with the avatar and the status pill.
 const VOICE_HEIGHT: f32 = 116.;
 /// What the user's own words add under the pill.
@@ -84,6 +87,134 @@ const CARD_SPLIT: f32 = 10.;
 const BESIDE: i32 = 24;
 /// How long a card takes to fade out.
 const LEAVE: Duration = Duration::from_millis(180);
+/// The listening mascot: 10 by 10 frames, read left to right, top to bottom. All are rendered from
+/// one drawing, so only what should move does, and the loop closes on itself. Shown at 50 fps.
+const SHEET: &[u8] = include_bytes!("../listening.png");
+const COLUMNS: usize = 10;
+const FRAMES: usize = COLUMNS * COLUMNS;
+/// Side of one frame on screen. The art has a thinner margin than the logo's box.
+const SPRITE: f32 = 66.;
+
+/// How often a shown close mark looks for the pointer, and how many misses in a row hide it.
+/// GPUI does not reliably report that the pointer left these windows, so they ask Windows.
+const LOOK: Duration = Duration::from_millis(500);
+const MISSES: u8 = 5;
+
+/// A close mark: absent until its surface is pressed, gone once the pointer stays away.
+#[derive(Default)]
+struct Close {
+    /// `None` until the first press, then whether the mark is shown.
+    shown: Option<bool>,
+    /// Looks in a row that found the pointer elsewhere.
+    missed: u8,
+    watch: Option<Task<()>>,
+    /// Where the window was last seen.
+    at: Option<Point<Pixels>>,
+}
+
+impl Close {
+    /// Returns whether anything changed, as `hide` does.
+    fn press(&mut self) -> bool {
+        self.missed = 0;
+        self.shown.replace(true) != Some(true)
+    }
+
+    fn hide(&mut self) -> bool {
+        self.watch = None;
+        let shown = self.shown == Some(true);
+        if shown {
+            self.shown = Some(false);
+        }
+        shown
+    }
+
+    /// The window reported its bounds. A new place means the press was a drag, not a click.
+    /// A press that only activates the window reports the same place.
+    fn moved(&mut self, at: Point<Pixels>) -> bool {
+        self.at.replace(at).is_some_and(|was| was != at) && self.hide()
+    }
+
+    fn look(&mut self, over: bool) -> bool {
+        self.missed = if over { 0 } else { self.missed + 1 };
+        self.missed >= MISSES && self.hide()
+    }
+
+    /// Watches the pointer over `window` for the mark of `view` that `of` finds, until it hides.
+    fn watch<V: 'static>(
+        view: &mut V,
+        of: fn(&mut V) -> &mut Self,
+        window: &Window,
+        cx: &mut Context<V>,
+    ) {
+        let Some(hwnd) = hwnd_of(window) else { return };
+        of(view).watch = Some(cx.spawn(async move |view, cx| {
+            loop {
+                cx.background_executor().timer(LOOK).await;
+                let mut at = POINT { x: 0, y: 0 };
+                // SAFETY: the first writes to the point given, the second only reads it.
+                let over = unsafe {
+                    GetCursorPos(&mut at);
+                    WindowFromPoint(at) as isize == hwnd
+                };
+                let looked = view.update(cx, |view, cx| {
+                    if of(view).look(over) {
+                        cx.notify();
+                    }
+                });
+                if looked.is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+
+    /// Fades in as `button`. On the way out it is only a picture, so it takes no clicks.
+    fn mark(&self, button: Button, side: f32, ink: Hsla) -> Option<AnyElement> {
+        let shown = self.shown?;
+        let mark = if shown {
+            button.into_any_element()
+        } else {
+            div()
+                .size(px(side))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(Icon::new(IconName::Close).size_3().text_color(ink))
+                .into_any_element()
+        };
+        Some(
+            div()
+                .relative()
+                .child(mark)
+                .with_animation(
+                    ("close-mark", usize::from(shown)),
+                    Animation::new(LEAVE).with_easing(ease_out_quint()),
+                    move |mark, time| {
+                        let seen = if shown { time } else { 1. - time };
+                        mark.top(px(4. * (1. - seen))).opacity(seen)
+                    },
+                )
+                .into_any_element(),
+        )
+    }
+}
+
+/// Settles `element` in from `from` pixels away, after `wait` (0 to 1) of the motion has passed.
+fn enter(element: Div, id: &'static str, wait: f32, from: f32) -> AnyElement {
+    element
+        .relative()
+        .with_animation(
+            id,
+            Animation::new(Duration::from_millis(320)),
+            move |element, time| {
+                let time = ease_out_quint()(((time - wait) / (1. - wait)).clamp(0., 1.));
+                element
+                    .top(px(from * (1. - time)))
+                    .opacity(0.2 + 0.8 * time)
+            },
+        )
+        .into_any_element()
+}
 
 /// Window options both windows share. GPUI draws an unfocused window at 30 fps by default, which
 /// stutters, and the widget animates almost only while another app has the focus.
@@ -297,6 +428,7 @@ struct CardView {
     /// `None` while there is nothing to show. The window then has an empty region.
     card: Option<Card>,
     leaving: bool,
+    close: Close,
     owner: WeakEntity<Widget>,
 }
 
@@ -308,8 +440,35 @@ impl Render for CardView {
         };
         let owner = self.owner.clone();
         let label = SharedString::from(format!("{}\n{}", card.phrase, card.notice));
+        let dismiss = Button::new("dismiss")
+            .ghost()
+            .small()
+            .child(Icon::new(IconName::Close).size_4().text_color(ink))
+            .rounded_full()
+            .accessibility_label("Dismiss reply")
+            .on_click(move |_, _, cx| {
+                let _ = owner.update(cx, |owner, cx| {
+                    owner.dismiss();
+                    cx.notify();
+                });
+            });
+        let leaving = self.leaving;
+        // Each line of a new reply settles after the one above. A leaving card moves as one.
+        let line = move |text: Div, id, wait| {
+            if leaving {
+                text.into_any_element()
+            } else {
+                enter(text, id, wait, 8.)
+            }
+        };
         let body = v_flex()
             .size_full()
+            .capture_any_mouse_down(cx.listener(|view, _: &MouseDownEvent, window, cx| {
+                if view.close.press() {
+                    cx.notify();
+                }
+                Close::watch(view, |view| &mut view.close, window, cx);
+            }))
             .rounded(px(24.))
             .bg(cx.theme().primary)
             .text_color(ink)
@@ -332,19 +491,12 @@ impl Render for CardView {
                                     .text_color(ink.opacity(0.35)),
                             ),
                     )
+                    // Keeps its width while the mark is away, so the grip stays put.
                     .child(
-                        Button::new("dismiss")
-                            .ghost()
-                            .small()
-                            .child(Icon::new(IconName::Close).size_4().text_color(ink))
-                            .rounded_full()
-                            .accessibility_label("Dismiss reply")
-                            .on_click(move |_, _, cx| {
-                                let _ = owner.update(cx, |owner, cx| {
-                                    owner.dismiss();
-                                    cx.notify();
-                                });
-                            }),
+                        div()
+                            .w_6()
+                            .flex_none()
+                            .children(self.close.mark(dismiss, 24., ink)),
                     ),
             )
             .child(
@@ -359,29 +511,26 @@ impl Render for CardView {
                             .size_full()
                             .gap(px(CARD_SPLIT))
                             .when(!card.phrase.is_empty(), |reply| {
-                                reply.child(
-                                    div()
-                                        .flex_none()
-                                        .text_size(px(PHRASE_SIZE))
-                                        .line_height(px(PHRASE_LINE))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .child(card.phrase.clone()),
-                                )
+                                let phrase = div()
+                                    .flex_none()
+                                    .text_size(px(PHRASE_SIZE))
+                                    .line_height(px(PHRASE_LINE))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(card.phrase.clone());
+                                reply.child(line(phrase, "phrase", 0.15))
                             })
                             .when(!card.notice.is_empty(), |reply| {
-                                reply.child(
-                                    div()
-                                        .flex_none()
-                                        .text_size(px(NOTICE_SIZE))
-                                        .line_height(px(NOTICE_LINE))
-                                        .text_color(ink.opacity(0.75))
-                                        .child(card.notice.clone()),
-                                )
+                                let notice = div()
+                                    .flex_none()
+                                    .text_size(px(NOTICE_SIZE))
+                                    .line_height(px(NOTICE_LINE))
+                                    .text_color(ink.opacity(0.75))
+                                    .child(card.notice.clone());
+                                reply.child(line(notice, "notice", 0.35))
                             })
                             .overflow_y_scrollbar(),
                     ),
             );
-        let leaving = self.leaving;
         let body = if leaving {
             body.into_any_element()
         } else {
@@ -391,22 +540,23 @@ impl Render for CardView {
                 .aria_label(label.clone())
                 .into_any_element()
         };
-        // Rises in, sinks out. A new text restarts it, a repeated draw does not.
+        // Rises in, gathers speed as it sinks out. A new text restarts it, a repeated draw does not.
         let key = SharedString::from(format!("{leaving}{label}"));
         div()
             .size_full()
             .relative()
-            .child(
-                div().relative().size_full().child(body).with_animation(
-                    gpui_kit::ElementId::Name(key),
-                    Animation::new(if leaving { LEAVE } else { LEAVE * 2 })
-                        .with_easing(ease_out_quint()),
-                    move |frame, time| {
-                        let shown = if leaving { 1. - time } else { time };
-                        frame.top(px(8. * (1. - shown))).opacity(shown)
-                    },
-                ),
-            )
+            .child(div().relative().size_full().child(body).with_animation(
+                gpui_kit::ElementId::Name(key),
+                Animation::new(if leaving { LEAVE } else { LEAVE * 2 }),
+                move |frame, time| {
+                    let shown = if leaving {
+                        1. - time * time
+                    } else {
+                        ease_out_quint()(time)
+                    };
+                    frame.top(px(14. * (1. - shown))).opacity(shown)
+                },
+            ))
             .into_any_element()
     }
 }
@@ -423,8 +573,6 @@ pub struct Widget {
     link_notice: bool,
     stage: String,
     connection: String,
-    agent: SharedString,
-    mode: SharedString,
     editing: bool,
     input: Entity<InputState>,
     /// The user turned listening on. It then resumes after every command until turned off.
@@ -439,6 +587,7 @@ pub struct Widget {
     floor: Option<f32>,
     follow_up: Option<String>,
     logo: Arc<Image>,
+    sheet: Arc<Image>,
     glows: [Arc<Image>; 6],
     /// How the last command ended.
     outcome: Phase,
@@ -457,6 +606,9 @@ pub struct Widget {
     hwnd: Option<isize>,
     /// Height the window region is cut to.
     height: f32,
+    /// Whether the dock shows the input bar rather than the avatar.
+    bar: bool,
+    close: Close,
     _subscriptions: Vec<Subscription>,
     _inbox: Task<()>,
 }
@@ -465,12 +617,16 @@ pub struct Widget {
 /// transparent.
 pub fn theme(cx: &mut App) {
     Theme::change(ThemeMode::Dark, None, cx);
-    Theme::update(cx, |theme| theme.background = transparent_black());
+    Theme::update(cx, |theme| {
+        theme.background = transparent_black();
+        // Not `.SystemUIFont`, which follows the icon title font the user may have changed.
+        theme.font_family = "Segoe UI".into();
+    });
 }
 
 fn stage_label(stage: &str) -> &'static str {
     match stage {
-        "connecting" => "Connecting to daemon…",
+        "connecting" => "Starting…",
         "ready" => "Sending command…",
         "text" => "Sending…",
         "starting" => "Starting agent…",
@@ -488,7 +644,7 @@ fn stage_label(stage: &str) -> &'static str {
         "reviewing" => "Waiting for your review",
         "terminated" => "Ready for a new command",
         "cancelling" => "Stopping command…",
-        "offline" => "Daemon offline",
+        "offline" => "Offline",
         _ => "Processing…",
     }
 }
@@ -510,7 +666,12 @@ impl Widget {
         let subscriptions = vec![
             cx.subscribe_in(&input, window, Self::on_input),
             cx.observe_self(Self::sync_card),
-            cx.observe_window_bounds(window, |this, _, cx| this.moved(cx)),
+            cx.observe_window_bounds(window, |this, window, cx| {
+                if this.close.moved(window.bounds().origin) {
+                    cx.notify();
+                }
+                this.moved(cx)
+            }),
             // The app ends with its last window, so the card goes with the dock.
             cx.on_release(|this, cx| {
                 if let Some((card, _)) = this.card_window.take() {
@@ -534,8 +695,6 @@ impl Widget {
             link_notice: false,
             stage: "connecting".into(),
             connection: "connecting".into(),
-            agent: "agy".into(),
-            mode: "run".into(),
             editing: false,
             input,
             hands_free: false,
@@ -549,6 +708,7 @@ impl Widget {
                 ImageFormat::Png,
                 include_bytes!("../../desktop/logo.png").to_vec(),
             )),
+            sheet: Arc::new(Image::from_bytes(ImageFormat::Png, SHEET.to_vec())),
             glows: Phase::TINTS.map(glow),
             outcome: Phase::Done,
             glow: (Phase::Done, Phase::Done),
@@ -559,6 +719,8 @@ impl Widget {
             saving: Task::ready(()),
             hwnd: None,
             height: 0.,
+            bar: true,
+            close: Close::default(),
             _subscriptions: subscriptions,
             _inbox: cx.spawn_in(window, async move |this, cx| {
                 while let Some(event) = inbox.next().await {
@@ -621,6 +783,13 @@ impl Widget {
             _ => return,
         }
         cx.notify();
+    }
+
+    fn press(&mut self, _: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.close.press() {
+            cx.notify();
+        }
+        Close::watch(self, |this| &mut this.close, window, cx);
     }
 
     fn dismiss(&mut self) {
@@ -838,17 +1007,10 @@ impl Widget {
         let view = |this: &Self| {
             (
                 (this.stage.clone(), this.connection.clone()),
-                (this.agent.clone(), this.mode.clone()),
                 (this.phrase.clone(), this.notice.clone(), this.said.clone()),
             )
         };
         let before = view(self);
-        if let Some(agent) = &progress.agent {
-            self.agent = agent.into();
-        }
-        if let Some(mode) = &progress.mode {
-            self.mode = mode.into();
-        }
         let stage = progress.stage.as_deref();
         if let Some(stage) = stage {
             self.stage = stage.into();
@@ -872,7 +1034,14 @@ impl Widget {
     }
 
     fn set_notice(&mut self, notice: impl Into<SharedString>, about_link: bool) {
-        self.notice = notice.into();
+        let mut notice = notice.into();
+        // The agent CLI is missing, and the raw code means nothing to the user.
+        if &*notice == "shell_not_found" {
+            notice =
+                "This agent isn't installed. Say \"pakai claude\" or \"pakai opencode\" to switch."
+                    .into();
+        }
+        self.notice = notice;
         self.link_notice = about_link;
     }
 
@@ -908,15 +1077,13 @@ impl Widget {
         }
     }
 
-    /// The caption under the bar.
-    fn caption(&self) -> SharedString {
+    /// The caption under the bar, only when it says something the user can use.
+    fn caption(&self) -> Option<SharedString> {
         match self.session {
             // Typing while the mic is on still says so.
-            Session::Starting | Session::Listening => self.pill_label().into(),
-            _ if self.stage == "ready" => {
-                format!("{} · {} · Daemon ready", self.agent, self.mode).into()
-            }
-            _ => stage_label(&self.stage).into(),
+            Session::Starting | Session::Listening => Some(self.pill_label().into()),
+            _ if matches!(&*self.stage, "ready" | "terminated") => None,
+            _ => Some(stage_label(&self.stage).into()),
         }
     }
 
@@ -962,21 +1129,78 @@ impl Widget {
     }
 
     fn render_close(&self, cx: &App) -> impl IntoElement {
-        div().absolute().top_0().right_0().child(
-            Button::new("close")
-                .ghost()
-                .xsmall()
-                .icon(IconName::Close)
-                .rounded_full()
-                .bg(cx.theme().popover.opacity(0.8))
-                .accessibility_label("Close Lucius")
-                .on_click(|_, window, _| window.remove_window()),
-        )
+        let button = Button::new("close")
+            .ghost()
+            .xsmall()
+            .icon(IconName::Close)
+            .rounded_full()
+            .bg(cx.theme().popover.opacity(0.8))
+            .accessibility_label("Close Lucius")
+            .on_click(|_, window, _| window.remove_window());
+        let ink = cx.theme().popover_foreground;
+        div()
+            .absolute()
+            .top_0()
+            .right_0()
+            .children(self.close.mark(button, 20., ink))
     }
 
     /// The input bar at rest, with the status under it. The caption and dots drag the window.
     fn render_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let dot = cx.theme().muted_foreground;
+        let field = surface(cx)
+            .capture_any_mouse_down(cx.listener(Self::press))
+            .flex()
+            .items_center()
+            .flex_none()
+            .w_full()
+            .h(px(44.))
+            .rounded_2xl()
+            .pl_3()
+            .pr_1p5()
+            .gap_2()
+            .child(
+                div().flex_1().min_w_0().text_sm().child(
+                    Input::new(&self.input)
+                        .id("command")
+                        .aria_label("Type a command")
+                        .appearance(false)
+                        .px_0(),
+                ),
+            )
+            .child(
+                h_flex()
+                    .id("drag-dots")
+                    .window_control_area(WindowControlArea::Drag)
+                    .flex_none()
+                    .h_full()
+                    .px_0p5()
+                    .child(Icon::new(IconName::GripVertical).size_4().text_color(dot)),
+            )
+            .child(self.render_mic(cx));
+        let caption = self.caption().map(|caption| {
+            surface(cx)
+                .id("drag")
+                .capture_any_mouse_down(cx.listener(Self::press))
+                .window_control_area(WindowControlArea::Drag)
+                .flex()
+                .items_center()
+                .h(px(22.))
+                .max_w_full()
+                .px_2()
+                .gap_1p5()
+                .rounded_full()
+                .child(self.render_logo())
+                .child(
+                    div()
+                        .flex_none()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("Lucius"),
+                )
+                .text_color(cx.theme().muted_foreground)
+                .child(self.render_status(caption))
+        });
         v_flex()
             .relative()
             .w_full()
@@ -985,74 +1209,32 @@ impl Widget {
             .px(px(6.))
             .items_center()
             .gap_1()
-            .child(
-                surface(cx)
-                    .flex()
-                    .items_center()
-                    .flex_none()
-                    .w_full()
-                    .h(px(44.))
-                    .rounded_2xl()
-                    .pl_3()
-                    .pr_1p5()
-                    .gap_2()
-                    .child(
-                        div().flex_1().min_w_0().text_sm().child(
-                            Input::new(&self.input)
-                                .id("command")
-                                .aria_label("Type a command")
-                                .appearance(false)
-                                .px_0(),
-                        ),
-                    )
-                    .child(
-                        h_flex()
-                            .id("drag-dots")
-                            .window_control_area(WindowControlArea::Drag)
-                            .flex_none()
-                            .h_full()
-                            .px_0p5()
-                            .child(Icon::new(IconName::GripVertical).size_4().text_color(dot)),
-                    )
-                    .child(self.render_mic(cx)),
-            )
-            .child(
-                surface(cx)
-                    .id("drag")
-                    .window_control_area(WindowControlArea::Drag)
-                    .flex()
-                    .items_center()
-                    .h(px(22.))
-                    .max_w_full()
-                    .px_2()
-                    .gap_1p5()
-                    .rounded_full()
-                    .child(self.render_logo())
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("Lucius"),
-                    )
-                    .text_color(cx.theme().muted_foreground)
-                    .child(self.render_status(self.caption())),
-            )
+            .child(enter(div().w_full().child(field), "bar-field", 0., -8.))
+            // The caption follows the field down.
+            .children(caption.map(|caption| {
+                enter(
+                    div().flex().justify_center().max_w_full().child(caption),
+                    "bar-caption",
+                    0.25,
+                    -6.,
+                )
+            }))
             .child(self.render_close(cx))
     }
 
-    /// The Lucius logo in its glow. The glow follows the voice on a spring, breathes while busy
-    /// and cross-fades between states.
+    /// The Lucius logo in its glow. It plays its sprite frames while listening, breathes while
+    /// busy and cross-fades between states. The badge shows the voice level.
     fn render_avatar(&self, cx: &App) -> AnyElement {
         let phase = self.phase();
         let from = self.glows[self.glow.0 as usize].clone();
         let (glow, logo) = (self.glows[phase as usize].clone(), self.logo.clone());
+        let (sheet, voice) = (self.sheet.clone(), self.level);
         let (fill, edge, ink) = (
             cx.theme().popover,
             cx.theme().border,
             cx.theme().popover_foreground,
         );
-        let draw = move |side: f32, level: f32| {
+        let draw = move |side: f32, swell: f32| {
             let centered = || {
                 div()
                     .absolute()
@@ -1060,6 +1242,35 @@ impl Widget {
                     .flex()
                     .items_center()
                     .justify_center()
+            };
+            // Redraws with the screen, only while listening: stepped timers land 17 to 51 ms apart
+            // on Windows, which stutters. Reduced motion holds the first frame.
+            let mascot = if phase == Phase::Listening {
+                div()
+                    .relative()
+                    .size(px(SPRITE))
+                    .overflow_hidden()
+                    .child(
+                        img(sheet.clone())
+                            .absolute()
+                            .size(px(COLUMNS as f32 * SPRITE))
+                            .with_animation(
+                                "listening",
+                                Animation::new(Duration::from_millis(FRAMES as u64 * 1000 / 50))
+                                    .repeat(),
+                                |sheet, time| {
+                                    let frame = (time * FRAMES as f32) as usize % FRAMES;
+                                    sheet
+                                        .left(px(-SPRITE * (frame % COLUMNS) as f32))
+                                        .top(px(-SPRITE * (frame / COLUMNS) as f32))
+                                },
+                            ),
+                    )
+                    .into_any_element()
+            } else {
+                img(logo.clone())
+                    .size(px(54. + 6. * swell))
+                    .into_any_element()
             };
             [
                 centered()
@@ -1076,9 +1287,7 @@ impl Widget {
                         |glow, time| glow.opacity(time),
                     ))
                     .into_any_element(),
-                centered()
-                    .child(img(logo.clone()).size(px(54. + 6. * level)))
-                    .into_any_element(),
+                centered().child(mascot).into_any_element(),
                 div()
                     .absolute()
                     .bottom_0()
@@ -1093,7 +1302,7 @@ impl Widget {
                     .border_1()
                     .border_color(edge)
                     .bg(fill)
-                    .child(badge(phase, level, ink))
+                    .child(badge(phase, voice, ink))
                     .into_any_element(),
             ]
         };
@@ -1116,72 +1325,73 @@ impl Widget {
                     Animation::new(Duration::from_millis(beat))
                         .repeat()
                         .with_easing(pulsating_between(0., 1.)),
-                    move |avatar, time| avatar.children(draw(66. + 6. * time, 0.)),
+                    // The logo swells with its glow.
+                    move |avatar, time| avatar.children(draw(66. + 6. * time, 0.3 * time)),
                 )
                 .into_any_element(),
-            None => avatar
-                .with_spring(
-                    "voice",
-                    SpringAnimation::new(SpringConfig::new(260., 26., 1.)).to(self.level),
-                    move |avatar, level| avatar.children(draw(66. + 6. * level, level)),
-                )
-                .into_any_element(),
+            None => avatar.children(draw(66., 0.)).into_any_element(),
         }
     }
 
     fn render_voice(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let avatar = div()
+            .relative()
+            .capture_any_mouse_down(cx.listener(Self::press))
+            .flex()
+            .justify_center()
+            .w(px(120.))
+            .child(self.render_avatar(cx))
+            .child(self.render_close(cx));
+        let pill = surface(cx)
+            .capture_any_mouse_down(cx.listener(Self::press))
+            .flex()
+            .items_center()
+            .flex_none()
+            .h(px(30.))
+            .max_w_full()
+            .rounded_full()
+            .pl_3()
+            .pr(px(3.))
+            .gap_2()
+            .child(self.render_status(self.pill_label().into()))
+            // A command is running and the mic reopens after it.
+            .when(
+                self.session == Session::Running && self.hands_free,
+                |pill| {
+                    pill.child(
+                        Icon::new(IconName::Mic)
+                            .size_3()
+                            .text_color(cx.theme().muted_foreground),
+                    )
+                },
+            )
+            .when(self.session != Session::Running, |pill| {
+                pill.child(
+                    Button::new("type")
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::Keyboard)
+                        .rounded_full()
+                        .accessibility_label("Type a command")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.edit(cx);
+                            this.input.update(cx, |input, cx| input.focus(window, cx));
+                        })),
+                )
+            })
+            .child(self.render_mic(cx));
         v_flex()
             .w_full()
             .items_center()
             .gap(px(2.))
-            .child(
-                div()
-                    .relative()
-                    .flex()
-                    .justify_center()
-                    .w(px(120.))
-                    .child(self.render_avatar(cx))
-                    .child(self.render_close(cx)),
-            )
-            .child(
-                surface(cx)
-                    .flex()
-                    .items_center()
-                    .flex_none()
-                    .h(px(30.))
-                    .max_w_full()
-                    .rounded_full()
-                    .pl_3()
-                    .pr(px(3.))
-                    .gap_2()
-                    .child(self.render_status(self.pill_label().into()))
-                    // A command is running and the mic reopens after it.
-                    .when(
-                        self.session == Session::Running && self.hands_free,
-                        |pill| {
-                            pill.child(
-                                Icon::new(IconName::Mic)
-                                    .size_3()
-                                    .text_color(cx.theme().muted_foreground),
-                            )
-                        },
-                    )
-                    .when(self.session != Session::Running, |pill| {
-                        pill.child(
-                            Button::new("type")
-                                .ghost()
-                                .xsmall()
-                                .icon(IconName::Keyboard)
-                                .rounded_full()
-                                .accessibility_label("Type a command")
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.edit(cx);
-                                    this.input.update(cx, |input, cx| input.focus(window, cx));
-                                })),
-                        )
-                    })
-                    .child(self.render_mic(cx)),
-            )
+            .child(enter(avatar, "voice-avatar", 0., -10.))
+            // The pill follows the avatar down.
+            .child(enter(
+                div().flex().justify_center().max_w_full().child(pill),
+                "voice-pill",
+                0.3,
+                -8.,
+            ))
             .when(self.shows_said(), |voice| {
                 voice.child(
                     div().h(px(SAID_HEIGHT - 2.)).pt_1().max_w(px(300.)).child(
@@ -1269,6 +1479,7 @@ impl Widget {
                 view.update(cx, |view, cx| {
                     view.card = Some(card);
                     view.leaving = false;
+                    view.close = Close::default();
                     cx.notify();
                 });
                 self.settle_card(window, Some(height), fresh, cx);
@@ -1276,6 +1487,7 @@ impl Widget {
             None => {
                 view.update(cx, |view, cx| {
                     view.leaving = true;
+                    view.close = Close::default();
                     cx.notify();
                 });
                 cx.spawn(async move |this, cx| {
@@ -1320,13 +1532,17 @@ impl Widget {
             let opened = cx.update(|cx| {
                 gpui_kit::open_window(options, cx, move |window, cx| {
                     cx.new(|cx| {
-                        cx.observe_window_bounds(window, |view: &mut CardView, _, cx| {
+                        cx.observe_window_bounds(window, |view: &mut CardView, window, cx| {
+                            if view.close.moved(window.bounds().origin) {
+                                cx.notify();
+                            }
                             let _ = view.owner.update(cx, |owner, cx| owner.moved(cx));
                         })
                         .detach();
                         CardView {
                             card: None,
                             leaving: false,
+                            close: Close::default(),
                             owner,
                         }
                     })
@@ -1613,7 +1829,9 @@ impl Render for Widget {
         if self.glow.1 != phase {
             self.glow = (self.glow.1, phase);
         }
-        let height = if bar {
+        let height = if bar && self.caption().is_none() {
+            BAR_HEIGHT - CAPTION_HEIGHT
+        } else if bar {
             BAR_HEIGHT
         } else if self.shows_said() {
             VOICE_HEIGHT + SAID_HEIGHT
@@ -1632,11 +1850,18 @@ impl Render for Widget {
                 shape(hwnd, height, restore, cx);
             }
         }
-        let content = div().relative().w_full();
-        let (content, enter) = if bar {
-            (content.child(self.render_bar(cx)), "enter-bar")
+        // The other surface starts without a close mark.
+        if self.bar != bar {
+            self.bar = bar;
+            self.close = Close::default();
+        }
+        // Decoded once, ahead of the first listen, so that does not start blank.
+        let _ = self.sheet.clone().use_render_image(window, cx);
+        let content = div().w_full();
+        let content = if bar {
+            content.child(self.render_bar(cx))
         } else {
-            (content.child(self.render_voice(cx)), "enter-voice")
+            content.child(self.render_voice(cx))
         };
         div()
             .relative()
@@ -1644,11 +1869,7 @@ impl Render for Widget {
             .overflow_hidden()
             .p(px(GAP))
             .text_color(cx.theme().popover_foreground)
-            .child(content.with_animation(
-                enter,
-                Animation::new(Duration::from_millis(220)).with_easing(ease_out_quint()),
-                |content, time| content.top(px(-6. * (1. - time))).opacity(0.2 + 0.8 * time),
-            ))
+            .child(content)
     }
 }
 
@@ -1672,7 +1893,7 @@ mod tests {
     fn offline() -> Event {
         Event::Progress(Progress {
             stage: Some("offline".into()),
-            error: Some("Lucius daemon disconnected.".into()),
+            error: Some("Lost connection.".into()),
             ..Default::default()
         })
     }
@@ -1766,6 +1987,14 @@ mod tests {
         let session = |cx: &mut TestAppContext| cx.update(|cx| widget.read(cx).session);
         let dismiss_card = |cx: &mut TestAppContext| {
             let shown = card(cx).expect("a card");
+            // No mark until the card itself is pressed.
+            cx.update_window(shown, |_, window, cx| {
+                window.render_frame(cx);
+                assert!(window.try_find("dismiss").is_none());
+                window.click("reply", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
             cx.update_window(shown, |_, window, cx| {
                 window.render_frame(cx);
                 window.click("dismiss", cx);
@@ -1777,23 +2006,55 @@ mod tests {
         // GPUI reports focus only in the active window, as a real click makes it.
         act(cx, &|window, _| window.activate_window());
         feed(live("ready"), cx);
-        assert_eq!(
-            label("status", cx).unwrap(),
-            "agy · standard · Daemon ready"
-        );
+        // Nothing to say, so no caption.
+        assert_eq!(label("status", cx), None);
         // Everything fits inside the bar.
         let height = |cx: &mut TestAppContext| cx.update(|cx| widget.read(cx).height);
-        assert_eq!(height(cx), BAR_HEIGHT);
+        assert_eq!(height(cx), BAR_HEIGHT - CAPTION_HEIGHT);
+        act(cx, &|window, cx| {
+            assert!(window.try_find("close").is_none());
+            window.click("command", cx);
+        });
         act(cx, &|window, _| {
             for id in ["command", "mic", "close"] {
                 let bounds = window.find(id).bounds();
                 assert!(bounds.size.width > px(0.), "{id}");
                 assert!(
-                    bounds.right() <= px(WIDTH) && bounds.bottom() <= px(BAR_HEIGHT),
+                    bounds.right() <= px(WIDTH)
+                        && bounds.bottom() <= px(BAR_HEIGHT - CAPTION_HEIGHT),
                     "{id}"
                 );
             }
         });
+
+        // The mark outlives a short absence of the pointer, not a long one.
+        cx.update(|cx| {
+            widget.update(cx, |widget, _| {
+                let close = &mut widget.close;
+                for _ in 1..MISSES {
+                    assert!(!close.look(false));
+                }
+                assert!(!close.look(true));
+                for _ in 1..MISSES {
+                    assert!(!close.look(false));
+                }
+                assert!(close.look(false));
+                assert_eq!(close.shown, Some(false));
+            })
+        });
+        // A report from the same place keeps the mark, a new place is a drag.
+        cx.update(|cx| {
+            widget.update(cx, |widget, _| {
+                let (here, there) = (Point::default(), Point::new(px(1.), px(0.)));
+                widget.close.press();
+                widget.close.at = None;
+                assert!(!widget.close.moved(here));
+                assert!(!widget.close.moved(here));
+                assert!(widget.close.moved(there));
+            })
+        });
+        // A hidden mark is only a picture.
+        act(cx, &|window, _| assert!(window.try_find("close").is_none()));
 
         // A repeated status changes nothing, and a new connection clears the lost one's error.
         let Event::Progress(same) = live("ready") else {
@@ -1801,7 +2062,7 @@ mod tests {
         };
         assert!(!cx.update(|cx| widget.update(cx, |widget, _| widget.on_progress(same))));
         feed(offline(), cx);
-        assert_eq!(label("reply", cx).unwrap(), "\nLucius daemon disconnected.");
+        assert_eq!(label("reply", cx).unwrap(), "\nLost connection.");
         feed(live("ready"), cx);
         assert_eq!(label("reply", cx), None);
 
@@ -1850,6 +2111,9 @@ mod tests {
             assert_eq!(window.find("command").value().unwrap_or_default(), "");
         });
 
+        // The next status poll finds the run over.
+        feed(live("ready"), cx);
+
         // The card goes away with its button or Escape, back to the bar.
         for dismiss in ["dismiss", "escape"] {
             feed(Event::Reply(Ok("word ".repeat(400))), cx);
@@ -1860,7 +2124,7 @@ mod tests {
                 dismiss_card(cx);
             }
             assert_eq!(label("reply", cx), None, "{dismiss}");
-            assert_eq!(height(cx), BAR_HEIGHT);
+            assert_eq!(height(cx), BAR_HEIGHT - CAPTION_HEIGHT);
         }
 
         // A follow-up heard before the interrupted command answered runs after it.
@@ -2004,6 +2268,14 @@ mod tests {
         }
         assert!(shown(0.7) > 0.5);
         assert_eq!(shown(0.24), 0.);
+    }
+
+    #[test]
+    fn the_listening_sheet_is_a_square_of_whole_frames() {
+        // Width and height from the PNG header.
+        let side = |at: usize| u32::from_be_bytes(SHEET[at..at + 4].try_into().unwrap());
+        assert_eq!(side(16), side(20));
+        assert_eq!(side(16) as usize % COLUMNS, 0);
     }
 
     #[test]

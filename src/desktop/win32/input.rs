@@ -284,6 +284,16 @@ mod native {
         mouse_at(0, 0, 0, flags, click_time(pressed))
     }
 
+    /// Windows lets the process that sent the latest input take the foreground. The key is
+    /// unassigned, so no program acts on it, and the marker keeps it from reading as the user's.
+    pub(crate) fn unlock_foreground() -> Result<(), DesktopError> {
+        const UNASSIGNED: u16 = 0xE8;
+        send(&[
+            keyboard(UNASSIGNED, 0, 0),
+            keyboard(UNASSIGNED, 0, KEYEVENTF_KEYUP),
+        ])
+    }
+
     pub(crate) fn wheel(delta: i32) -> Result<(), DesktopError> {
         mouse(0, 0, (delta * WHEEL_DELTA as i32) as u32, MOUSEEVENTF_WHEEL)
     }

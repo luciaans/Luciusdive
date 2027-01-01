@@ -3430,6 +3430,89 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn workflow_continues_only_when_the_click_landed_on_the_focused_editor() {
+        for (x, completed) in [(-25, 2), (10, 1)] {
+            let (host, desktop) = test_host().await;
+            let bounds = Rect {
+                x: -40,
+                y: -10,
+                width: 80,
+                height: 60,
+            };
+            desktop.set_active_window(Some(crate::desktop::WindowInfo {
+                id: "editor".into(),
+                app: Some("Editor".into()),
+                title: String::new(),
+                editable: None,
+                bounds: Some(bounds),
+            }));
+            // The click leaves every pixel unchanged in both cases.
+            desktop.set_focused_editor(Rect {
+                x,
+                width: 15,
+                ..bounds
+            });
+            let dispatcher = Dispatcher::new(&host);
+            dispatcher
+                .dispatch(tool(1, "desktop_observe", json!({})))
+                .await
+                .unwrap();
+            let result = dispatcher
+                .dispatch(tool(2, "desktop_act", json!({
+                    "request_id":"1","workflow":{"steps":[
+                        {"click":{"target":{"point":{"x":0.25,"y":0.5}},"button":"left","count":1}},
+                        {"type_text":{"text":"hello"}}
+                    ]}, "return_observation":true
+                })))
+                .await
+                .unwrap();
+            let data: Value =
+                serde_json::from_str(result["result"]["content"][0]["text"].as_str().unwrap())
+                    .unwrap();
+            assert_eq!(data["outcome"]["completed_steps"], completed, "{data}");
+            assert_eq!(desktop.recorded().len(), completed, "{data}");
+            assert_eq!(result["result"]["isError"], completed == 1, "{data}");
+            dispatcher.retire().await;
+            host.stop().await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn focus_window_returns_its_image_even_when_already_focused() {
+        let (host, desktop) = test_host().await;
+        desktop.set_windows(Some(vec![crate::desktop::FocusCandidate {
+            id: "0x20".into(),
+            title: "Notes".into(),
+            app: Some("Notes".into()),
+            class: None,
+        }]));
+        let dispatcher = Dispatcher::new(&host);
+        // The first call activates the window. The second finds it active.
+        for (id, reason) in [(1, "Window focused"), (2, "Window already focused")] {
+            let reply = dispatcher
+                .dispatch(tool(id, "desktop_act", json!({
+                    "update":{"semantic_action":{
+                        "intent":"focus_window","target":"Notes","expected_effect":"Notes has focus"
+                    }}, "return_observation":true
+                })))
+                .await
+                .unwrap();
+            assert_eq!(reply["result"]["content"][1]["type"], "image", "{reply}");
+            let data: Value =
+                serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap())
+                    .unwrap();
+            assert!(data["verdict"].to_string().contains(reason), "{data}");
+            assert!(data.get("observation_error").is_none(), "{data}");
+            // The returned image is the frame that the next action refers to.
+            let id = data["observation"]["observation_id"].as_u64();
+            assert!(id.is_some());
+            assert_eq!(host.status().await.unwrap().observation_id, id);
+        }
+        dispatcher.retire().await;
+        host.stop().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn first_point_click_owns_its_post_frame_in_both_modes() {
         for mode in ["automatic", "client_managed"] {
             let (host, desktop) = test_host().await;

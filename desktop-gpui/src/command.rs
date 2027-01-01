@@ -10,11 +10,12 @@ fn regex(pattern: &str) -> Regex {
 pub fn agent_switch(text: &str) -> Option<String> {
     static SWITCH: LazyLock<Regex> = LazyLock::new(|| {
         regex(
-            r"^(?:pakai|pake|ganti ke|switch to|use) (agy|claude|codex|gemini|opencode|cursor|copilot|qwen|goose|droid|grok|cline|kiro|dsh|claude code)[.!]?$",
+            r"^(?:(?:coba|tolong|lucius|aru|wah|jir|eh|ya|dah)[,.]? )*(?:pakai|pake|ganti ke|switch to|use) (agy|claude|cloud|codex|gemini|opencode|cursor|copilot|qwen|goose|droid|grok|cline|kiro|dsh)(?: code)?(?: (?:saya|aku|gue|deh|dong|aja|ya|lagi))*[.!]?$",
         )
     });
     let text = text.to_lowercase();
-    Some(SWITCH.captures(&text)?[1].replace(" code", ""))
+    // The recognizer often writes "Claude" as "cloud".
+    Some(SWITCH.captures(&text)?[1].replace("cloud", "claude"))
 }
 
 /// "pakai haiku" / "model opus" / "pakai claude sonnet" picks the Claude model. "model default"
@@ -110,6 +111,16 @@ pub fn go_command(text: &str) -> Option<String> {
         )
     });
     Some(GO.captures(text)?[1].to_lowercase())
+}
+
+/// "buka browser saya": the browser Windows opens links with, whatever it is called.
+pub fn browser_request(text: &str) -> bool {
+    static BROWSER: LazyLock<Regex> = LazyLock::new(|| {
+        regex(
+            r"(?i)^(?:(?:eh|hei|hey|halo|lucius|tolong|coba|please)[,\s]+)*(?:buka(?:kan|in)?|open|(?:(?:pindah|balik|masuk)\s+)?ke)(?:\s+(?:my|the))?\s+browser(?:nya)?(?:\s+(?:saya|aku|gue|dong|ya|deh|please))*[.!]*$",
+        )
+    });
+    BROWSER.is_match(text)
 }
 
 /// The address of a site that people open by name, for when no installed app has that name.
@@ -333,6 +344,10 @@ mod tests {
     fn agent_switch_needs_the_whole_phrase() {
         for (said, agent) in [
             ("Pakai Claude Code.", Some("claude")),
+            ("pakai cloud deh.", Some("claude")),
+            ("Wah, pakai Claude.", Some("claude")),
+            ("Aru pakai Claude.", Some("claude")),
+            ("pakai claude saya", Some("claude")),
             ("use codex", Some("codex")),
             ("ganti ke gemini!", Some("gemini")),
             ("pakai baju merah", None),
@@ -377,5 +392,27 @@ mod tests {
         ] {
             assert_eq!(interruption(heard).as_deref(), next, "{heard}");
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_bare_browser_means_the_default_one() {
+    for said in [
+        "buka browser saya.",
+        "Buka browser.",
+        "tolong bukain browsernya dong",
+        "ke browser",
+        "open my browser",
+    ] {
+        assert!(browser_request(said), "{said}");
+    }
+    for said in [
+        "buka browser saya yang private",
+        "tutup browser",
+        "buka browser terus cari resep",
+        "buka Brave",
+    ] {
+        assert!(!browser_request(said), "{said}");
     }
 }

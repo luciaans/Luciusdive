@@ -5,8 +5,8 @@ use crate::{
     apps::{self, StartApp},
     audio::SILENCE,
     command::{
-        Clips, agent_switch, app_command, clips_switch, command_text, go_command, interruption,
-        model_switch, site, unfinished, verdict, web_search, without_fillers,
+        Clips, agent_switch, app_command, browser_request, clips_switch, command_text, go_command,
+        interruption, model_switch, site, unfinished, verdict, web_search, without_fillers,
     },
     log::{self, Voice},
     process::{self, SharedChild, collect, collected},
@@ -50,7 +50,7 @@ const CLEAR_BOXES: &str = "hapus anotasi";
 /// How long a box stays after the answer that it belongs to.
 const BOX_TIME: Duration = Duration::from_secs(20);
 /// Such a daemon runs agents in its own folder, without the lean settings and the rules.
-const FOREIGN_DAEMON: &str = "Daemon Lucius ini dijalankan di luar widget, jadi agen tidak dijalankan. Jalankan \"lucius daemon stop\", lalu coba lagi.";
+const FOREIGN_DAEMON: &str = "Lucius lain sedang berjalan di latar, jadi perintah ini tidak dijalankan. Tutup Lucius yang lain atau restart komputer, lalu coba lagi.";
 
 pub struct Paths {
     pub root: PathBuf,
@@ -135,6 +135,39 @@ fn claude_model(paths: &Paths) -> Option<String> {
     })
 }
 
+/// Screen text and overheard speech reach the agent, so OpenCode gets the desktop tools and no
+/// shell, file or web tool of its own. That is written on every start, so nothing can undo it for
+/// the next one. Other settings in the file are kept.
+fn write_opencode_config(file: &Path) -> io::Result<()> {
+    let mut config: Map<String, Value> = fs::read(file)
+        .ok()
+        .and_then(|text| serde_json::from_slice(&text).ok())
+        .unwrap_or_default();
+    // A model in opencode.jsonc beside it must not be overridden.
+    if !file.with_extension("jsonc").try_exists()? {
+        config
+            .entry("model")
+            .or_insert_with(|| "opencode/deepseek-v4.1-flash-free".into());
+    }
+    config.insert(
+        "permission".into(),
+        // The last match wins, and "*" sorts first.
+        json!({ "*": "deny", "lucius_*": "allow" }),
+    );
+    fs::write(file, Value::Object(config).to_string())
+}
+
+/// The rules, and which browser "browser" means on this PC.
+fn workspace_rules(browser: Option<&str>) -> String {
+    match browser {
+        Some(exe) => format!(
+            "{}\n\nThe default browser is {exe}. \"Browser\" without a name means that one: focus or launch it, never another browser.\n",
+            RULES.trim_end()
+        ),
+        None => RULES.to_owned(),
+    }
+}
+
 /// Writes the agent rules and the lean Claude Code settings into the workspace.
 ///
 /// Claude Code loads every user plugin, hook and skill on each command. In Lucius's own folder
@@ -172,18 +205,11 @@ fn prepare_workspace(paths: &Paths) -> io::Result<()> {
     let claude = paths.workspace.join(".claude");
     fs::create_dir_all(&claude)?;
     fs::write(claude.join("settings.local.json"), format!("{lean:#}"))?;
+    let rules = workspace_rules(apps::default_browser_exe().as_deref());
     for name in ["CLAUDE.md", "AGENTS.md", "GEMINI.md"] {
-        fs::write(paths.workspace.join(name), RULES)?;
+        fs::write(paths.workspace.join(name), &rules)?;
     }
-    // Keep the OpenCode default local to Lucius and preserve user overrides.
-    let opencode = paths.workspace.join("opencode.json");
-    if !opencode.with_extension("jsonc").try_exists()? {
-        match fs::File::create_new(opencode) {
-            Ok(mut file) => file.write_all(br#"{"model":"opencode/deepseek-v4.1-flash-free"}"#)?,
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(err) => return Err(err),
-        }
-    }
+    write_opencode_config(&paths.workspace.join("opencode.json"))?;
     let words = paths.data().join("words.txt");
     if !words.exists() {
         fs::write(words, WORDS)?;
@@ -436,6 +462,27 @@ impl Engine {
         }
     }
 
+    /// The agent picked last, so a restart does not fall back to the one in the config.
+    fn keep_agent(&self, agent: &str) {
+        // A choice that cannot be saved still holds until the widget closes.
+        let _ = fs::write(self.paths.data().join("picked-agent"), agent);
+    }
+
+    fn restore_agent(&self, status: Value) -> Value {
+        // Another daemon's agent is not the widget's to change.
+        let ours = self.state.lock().unwrap().daemon.is_some();
+        match fs::read_to_string(self.paths.data().join("picked-agent")) {
+            Ok(agent)
+                if ours
+                    && status["shell"]["selected"] != agent.as_str()
+                    && self.session(&["select", &agent]) =>
+            {
+                self.live_status().unwrap_or(status)
+            }
+            _ => status,
+        }
+    }
+
     /// Attaches to the running daemon or starts one. `None` means offline, already reported.
     fn connect(self: &Arc<Self>) -> Option<Value> {
         let was_ready = self.state.lock().unwrap().ready;
@@ -449,7 +496,7 @@ impl Engine {
             return link.clone();
         }
         self.stage("connecting");
-        let status = self.attach();
+        let status = self.attach().map(|status| self.restore_agent(status));
         {
             let mut state = self.state.lock().unwrap();
             state.ready = status.is_some();
@@ -457,7 +504,7 @@ impl Engine {
         }
         match &status {
             Some(status) => self.report(stage(status), status),
-            None => self.offline("Lucius daemon is not responding. Run lucius doctor.".into()),
+            None => self.offline("Lucius isn't responding. Close it and open it again.".into()),
         }
         link.clone_from(&status);
         self.links.fetch_add(1, SeqCst);
@@ -506,7 +553,6 @@ impl Engine {
             .arg(&self.paths.config)
             .current_dir(&self.paths.workspace)
             .env("LUCIUS_WIDGET", "1")
-            .env("LUCIUS_AGY_AUTO_APPROVE", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
@@ -527,7 +573,9 @@ impl Engine {
             Ok(child) => child,
             Err(error) => {
                 drop(state);
-                self.offline(format!("Failed to start Lucius daemon: {error}"));
+                self.offline(format!(
+                    "Lucius couldn't start: {error}. Reinstall it if this keeps happening."
+                ));
                 return None;
             }
         };
@@ -557,7 +605,11 @@ impl Engine {
             // Not an error when another daemon serves the widget.
             if engine.live_status().is_none() {
                 let error = extract_error(&stderr);
-                engine.offline(error.unwrap_or_else(|| "Lucius daemon stopped.".into()));
+                engine.offline(
+                    error.unwrap_or_else(|| {
+                        "Lucius stopped working. Try your command again.".into()
+                    }),
+                );
             }
         });
         Some(child)
@@ -592,7 +644,7 @@ impl Engine {
             if state.misses >= MISSES {
                 state.ready = false;
                 drop(state);
-                self.offline("Lucius daemon disconnected.".into());
+                self.offline("Lucius lost its connection. Try your command again.".into());
             }
         }
     }
@@ -761,7 +813,7 @@ impl Engine {
             return None;
         }
         let Some(mut status) = status else {
-            return fail("Lucius daemon not connected.");
+            return fail("Lucius isn't ready yet. Try again in a moment.");
         };
         let state = |status: &Value| {
             status["session"]["state"]
@@ -776,6 +828,7 @@ impl Engine {
             if !self.session(&["select", &agent]) {
                 return Some(Err(format!("Gagal ganti ke {agent}.")));
             }
+            self.keep_agent(&agent);
             (self.emit)(Progress {
                 agent: Some(agent.clone()),
                 ..Default::default()
@@ -950,6 +1003,7 @@ impl Engine {
             if !self.session(&["select", "claude"]) {
                 return Err("Model tersimpan, tapi gagal ganti ke claude.".into());
             }
+            self.keep_agent("claude");
             (self.emit)(Progress {
                 agent: Some("claude".into()),
                 ..Default::default()
@@ -1104,12 +1158,13 @@ impl Engine {
             return Some(Job::Search(address));
         }
         let apps = || self.apps.get_or_init(apps::installed);
+        if browser_request(text) {
+            let app = apps::browser_app(&apps::default_browser_exe()?, apps())?;
+            return Some(open_or_focus(app));
+        }
         if let Some(name) = go_command(text) {
             let app = apps::resolve_heard(&name, apps())?;
-            let window = apps::windows_of(app, &apps::open_windows())
-                .into_iter()
-                .next();
-            return Some(window.map_or_else(|| Job::Open(app.clone()), Job::Focus));
+            return Some(open_or_focus(app));
         }
         let (verb, name) = app_command(text)?;
         if verb != "tutup" {
@@ -1399,8 +1454,25 @@ impl Transport for Mcp<'_> {
     }
 }
 
+fn open_or_focus(app: &apps::StartApp) -> Job {
+    let window = apps::windows_of(app, &apps::open_windows())
+        .into_iter()
+        .next();
+    window.map_or_else(|| Job::Open(app.clone()), Job::Focus)
+}
+
 #[cfg(test)]
 mod tests {
+    /// Only guards the wording: what the model does with it has to be tried by voice.
+    #[test]
+    fn the_rules_cover_signatures_doubt_and_the_default_browser() {
+        let rules = super::workspace_rules(Some(r"C:\Apps\hytam.exe"));
+        assert!(rules.contains("-# by Lucius"));
+        assert!(rules.contains("type nothing into the chat"));
+        assert!(rules.contains(r"The default browser is C:\Apps\hytam.exe."));
+        assert_eq!(super::workspace_rules(None), super::RULES);
+    }
+
     use super::*;
 
     #[test]

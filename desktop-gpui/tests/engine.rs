@@ -143,6 +143,8 @@ fn starts_one_daemon_prepares_the_workspace_and_stops_it() {
     let opencode = fs::read(workspace.join("opencode.json")).unwrap();
     let config: serde_json::Value = serde_json::from_slice(&opencode).unwrap();
     assert_eq!(config["model"], "opencode/deepseek-v4.1-flash-free");
+    assert_eq!(config["permission"]["*"], "deny");
+    assert_eq!(config["permission"]["lucius_*"], "allow");
     for name in ["CLAUDE.md", "AGENTS.md", "GEMINI.md"] {
         let rules = fs::read_to_string(workspace.join(name)).unwrap();
         assert!(rules.starts_with("You are Lucius") && rules.contains("\n9. "));
@@ -177,7 +179,7 @@ fn never_stops_a_daemon_it_did_not_start() {
     wait_for("ready", || lab.saw(|p| p.stage.as_deref() == Some("ready")));
     // Its agents would run without the widget's rules, but fixed steps need no agent.
     for command in ["lanjut", "Kirim hitam ke kopi susu di discord."] {
-        assert!(lab.say(command).unwrap_err().contains("di luar widget"));
+        assert!(lab.say(command).unwrap_err().contains("berjalan di latar"));
     }
     assert!(lab.say("undo").is_ok());
     assert!(lab.log().iter().all(|line| !line.starts_with("run")));
@@ -202,7 +204,9 @@ fn a_failed_status_check_is_not_an_outage() {
     // A lasting failure is reported.
     lab.set("status_code", "5");
     wait_for("the outage", || {
-        lab.saw(|p| p.error.as_deref() == Some("Lucius daemon disconnected."))
+        lab.saw(|p| {
+            p.error.as_deref() == Some("Lucius lost its connection. Try your command again.")
+        })
     });
 }
 
@@ -548,7 +552,9 @@ fn a_model_switch_restarts_claude_and_is_kept() {
         assert!(kept().is_err());
     }
     wait_for("sonnet", || args().contains("--model\nsonnet"));
-    assert_eq!(fs::read_to_string(opencode).unwrap(), custom);
+    let kept = fs::read_to_string(opencode).unwrap();
+    assert!(kept.contains(r#""model":"custom/user-choice""#), "{kept}");
+    assert!(kept.contains(r#""*":"deny","lucius_*":"allow""#), "{kept}");
 }
 
 #[test]
@@ -561,4 +567,19 @@ fn claude_restarts_before_its_context_grows_too_long() {
         assert_eq!(lab.say("putar lagu apa saja").unwrap(), "");
     }
     assert_eq!(lab.count("claude start"), 2);
+}
+
+#[test]
+fn the_picked_agent_is_kept_for_the_next_start() {
+    let lab = Lab::new("keep-agent");
+    fs::write(lab.dir.join("picked-agent"), "claude").unwrap();
+    lab.set("agent", "agy");
+    lab.engine.start();
+    wait_for("ready", || lab.saw(|p| p.stage.as_deref() == Some("ready")));
+    assert_eq!(lab.count("session select claude"), 1);
+    lab.say("pakai codex").unwrap();
+    assert_eq!(
+        fs::read_to_string(lab.dir.join("picked-agent")).unwrap(),
+        "codex"
+    );
 }

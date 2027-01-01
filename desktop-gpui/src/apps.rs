@@ -7,9 +7,10 @@ use windows_sys::Win32::{
     System::Threading::{
         OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
     },
+    UI::Shell::{ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE, AssocQueryStringW},
     UI::WindowsAndMessaging::{
-        EnumWindows, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId,
-        IsWindowVisible, WS_EX_TOOLWINDOW,
+        EnumChildWindows, EnumWindows, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW,
+        GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, WS_EX_TOOLWINDOW,
     },
 };
 
@@ -84,6 +85,36 @@ pub fn resolve_heard<'a>(name: &str, apps: &'a [StartApp]) -> Option<&'a StartAp
     found.all(|app| app.id == first.id).then_some(first)
 }
 
+/// The program Windows opens https links with. `AssocQueryStringW` follows the current choice,
+/// which the older `UserChoice` registry key can miss.
+pub fn default_browser_exe() -> Option<String> {
+    let protocol: Vec<u16> = "https\0".encode_utf16().collect();
+    let mut path = [0u16; 1024];
+    let mut length = path.len() as u32;
+    // SAFETY: the strings are terminated and the buffer and its length belong together.
+    let result = unsafe {
+        AssocQueryStringW(
+            ASSOCF_IS_PROTOCOL,
+            ASSOCSTR_EXECUTABLE,
+            protocol.as_ptr(),
+            std::ptr::null(),
+            path.as_mut_ptr(),
+            &mut length,
+        )
+    };
+    let end = path.iter().position(|unit| *unit == 0)?;
+    (result >= 0 && end > 0).then(|| String::from_utf16_lossy(&path[..end]))
+}
+
+/// The Start entry of the browser at `exe`. Its ID is the path, or a short name such as "MSEdge".
+pub fn browser_app<'a>(exe: &str, apps: &'a [StartApp]) -> Option<&'a StartApp> {
+    let stem = std::path::Path::new(exe).file_stem()?.to_str()?;
+    apps.iter()
+        .find(|app| app.id.eq_ignore_ascii_case(exe))
+        .or_else(|| apps.iter().find(|app| app.id.eq_ignore_ascii_case(stem)))
+        .or_else(|| resolve(stem, apps))
+}
+
 fn parse(json: &str) -> Vec<StartApp> {
     let list: Vec<Value> = serde_json::from_str(json).unwrap_or_default();
     list.iter()
@@ -136,6 +167,38 @@ pub fn windows_of(app: &StartApp, windows: &[AppWindow]) -> Vec<String> {
         return vec![];
     }
     found.into_iter().map(|window| window.id.clone()).collect()
+}
+
+/// The titles of the visible child windows of the window in front. A webview browser such as
+/// Hytam keeps its own name on the window and puts the page title on a child.
+pub fn page_titles() -> String {
+    unsafe extern "system" fn visit(window: HWND, titles: LPARAM) -> i32 {
+        // SAFETY: `titles` is the string below, alive and unshared during EnumChildWindows.
+        let titles = unsafe { &mut *(titles as *mut String) };
+        let mut title = [0u16; 512];
+        // SAFETY: the buffer and its length belong together.
+        let length = unsafe {
+            if IsWindowVisible(window) == 0 {
+                return 1;
+            }
+            GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32)
+        };
+        if length > 0 {
+            titles.push_str(&String::from_utf16_lossy(&title[..length as usize]));
+            titles.push('\n');
+        }
+        1
+    }
+    let mut titles = String::new();
+    // SAFETY: a plain query.
+    let front = unsafe { GetForegroundWindow() };
+    // Without a parent, EnumChildWindows lists every window on the desktop.
+    if front.is_null() {
+        return titles;
+    }
+    // SAFETY: the callback only runs inside this call.
+    unsafe { EnumChildWindows(front, Some(visit), &raw mut titles as LPARAM) };
+    titles
 }
 
 /// Titled windows a user can see or restore, without this process's own.
@@ -221,6 +284,24 @@ fn executable(process: u32) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_browser_is_the_start_entry_of_the_default_program() {
+        let app = |name: &str, id: &str| StartApp {
+            name: name.into(),
+            id: id.into(),
+        };
+        let apps = [
+            app("Microsoft Edge", "MSEdge"),
+            app("Hytam", r"C:\Apps\Hytam\hytam.exe"),
+            app("Google Chrome", "Chrome"),
+        ];
+        let picked = |exe| browser_app(exe, &apps).map(|app| app.name.as_str());
+        assert_eq!(picked(r"C:\Apps\Hytam\Hytam.exe"), Some("Hytam"));
+        assert_eq!(picked(r"C:\x\msedge.exe"), Some("Microsoft Edge"));
+        assert_eq!(picked(r"C:\x\chrome.exe"), Some("Google Chrome"));
+        assert_eq!(picked(r"C:\x\other.exe"), None);
+    }
+
     use super::*;
 
     fn app(name: &str, id: &str) -> StartApp {
