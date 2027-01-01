@@ -35,7 +35,8 @@ use crate::control::{RefusalCode, StepRef, policy::ObservationAllowlist};
 use crate::overlay::{RECORDING_TILE_EDGE, RecordingTile};
 pub(super) use focus::{excluded_class, foreground_identity, visibility};
 pub(crate) use focus::{registered_window, visible};
-use gdi::{Dib, PhysicalPixels};
+use gdi::Dib;
+pub(crate) use gdi::PhysicalPixels;
 pub(crate) use input::{is_own_input, take_overlay_press};
 pub(crate) use launcher::{Apartment, Launcher, ResolvedLaunch};
 use win32_plan::text::{self, Editor, TextTarget, TextUnit};
@@ -48,6 +49,12 @@ pub(crate) static VISIBILITY_HOOK: Mutex<Option<HideHook>> = Mutex::new(None);
 
 // Back-to-back VK_PACKET bursts drop or repeat characters in Win11 Notepad; 5 ms still fails, 10 ms holds, 15 ms adds margin.
 const TEXT_CHAR_GAP: std::time::Duration = std::time::Duration::from_millis(15);
+
+/// Tokio timers wait for the 15.6 ms system tick, which doubles this gap.
+/// The standard sleep uses a high-resolution timer.
+async fn char_gap() {
+    let _ = tokio::task::spawn_blocking(|| std::thread::sleep(TEXT_CHAR_GAP)).await;
+}
 
 tokio::task_local! {
     static ADMIT_EDITOR: AdmissionProbe;
@@ -778,6 +785,14 @@ impl Driver for Win32Desktop {
         })
     }
 
+    async fn focused_editor_at(&self, point: (i32, i32)) -> Option<WindowIdentity> {
+        let provider = self.semantics.as_ref()?;
+        match provider.focused_editor(None, Some(point)).await {
+            Ok((window, false, Some(e))) if e.editable && !e.read_only => Some(window),
+            _ => None,
+        }
+    }
+
     fn pointer(&self) -> Result<Option<(i32, i32, bool, bool)>, DesktopError> {
         let pixels = PhysicalPixels::enter().map_err(backend)?;
         let point = pixels.cursor().map_err(backend)?;
@@ -846,7 +861,7 @@ impl Driver for Win32Desktop {
         let mut session = semantic::uia::EditorSession::default();
         for (index, unit) in text::units(text).enumerate() {
             if index > 0 {
-                tokio::time::sleep(TEXT_CHAR_GAP).await;
+                char_gap().await;
             }
             let mut late = 0;
             let checked = loop {
@@ -909,6 +924,29 @@ impl Driver for Win32Desktop {
     async fn focus_window_by_id(&self, id: &str) -> Result<bool, DesktopError> {
         focus::focus_window_by_id(id).await
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn the_gap_between_characters_does_not_round_up_to_the_system_tick() {
+    let mut medians = Vec::new();
+    // A busy PC can delay one round, a coarse timer delays all of them.
+    for _ in 0..5 {
+        let mut gaps = Vec::new();
+        for _ in 0..15 {
+            let started = std::time::Instant::now();
+            char_gap().await;
+            gaps.push(started.elapsed());
+        }
+        gaps.sort();
+        // Notepad still keeps every character at 10 ms.
+        assert!(gaps[0].as_millis() >= 10, "{gaps:?}");
+        medians.push(gaps[7]);
+    }
+    assert!(
+        medians.iter().any(|gap| gap.as_millis() < 22),
+        "{medians:?}"
+    );
 }
 
 #[cfg(test)]

@@ -506,6 +506,11 @@ pub trait DesktopBackend: Send + Sync {
     fn text_entry_evidence(&self) -> BoxFuture<'_, Result<TextEntryEvidence, DesktopError>> {
         Box::pin(async { Ok(TextEntryEvidence::Unavailable) })
     }
+    /// The foreground window whose focused, writable editor is at this pixel.
+    /// None without positive evidence, including for a protected field.
+    fn focused_editor_at(&self, _point: (i32, i32)) -> BoxFuture<'_, Option<WindowIdentity>> {
+        Box::pin(std::future::ready(None))
+    }
     fn release_all_inputs(&self) -> BoxFuture<'_, Result<(), DesktopError>>;
     fn capabilities(&self) -> Capabilities;
     /// Native shortcut for pasting the current clipboard contents.

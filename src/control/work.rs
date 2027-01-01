@@ -1350,6 +1350,7 @@ impl Work {
             Err(failure) => return Ok(failure),
         };
         let observation_id = after.observation_id;
+        let window = self.desktop.window_identity(&before);
         let check = Check {
             target_roi,
             before,
@@ -1381,6 +1382,23 @@ impl Work {
                 }
             }
         };
+        // Clicking an input box that already has focus changes no pixels. Only
+        // the focused editor under the click can settle a guarded step.
+        let verdict = if workflow_checkpoints.is_some()
+            && matches!(verdict, Verdict::Uncertain { .. })
+            && let Some(point) = self.attempt.as_ref().and_then(|a| a.clicked())
+            && window.is_some()
+            && self
+                .wait(async { Ok::<_, DesktopError>(raw_desktop.focused_editor_at(point).await) })
+                .await
+                .is_ok_and(|editor| editor == window)
+        {
+            Verdict::Confirmed {
+                reason: "Clicked input box has focus".into(),
+            }
+        } else {
+            verdict
+        };
         // A guarded workflow must stop at an uncertain step and return its own frame.
         if workflow_checkpoints.is_none()
             && let Verdict::Uncertain { reason } = verdict
@@ -1406,6 +1424,18 @@ impl Work {
 }
 
 impl execution::Attempt {
+    /// The pixel of a dispatched single left click.
+    fn clicked(&self) -> Option<(i32, i32)> {
+        match self.bound.get()?.request().action {
+            policy::PolicyAction::Native(ResolvedStep::Click {
+                target,
+                button: MouseButton::Left,
+                count: 1,
+            }) => Some(target.point),
+            _ => None,
+        }
+    }
+
     fn record_edge(&self, id: u64, result: &Result<Receipt, ControlError>, sent: bool) {
         use DispatchDisposition::*;
         match result {

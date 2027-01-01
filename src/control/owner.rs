@@ -3119,12 +3119,16 @@ impl Owner {
                             | ResultMsg::Verified(_)
                             | ResultMsg::AppliedUnverified { .. }
                     ) && let Some(after) = &work.last
-                        && before.observation_id != after.observation_id
                     {
-                        if wants_image && reply.local() {
+                        let changed = before.observation_id != after.observation_id;
+                        // An already focused window has only its confirming capture.
+                        if wants_image
+                            && reply.local()
+                            && (changed || work.attempt.as_ref().is_some_and(|a| a.already_satisfied()))
+                        {
                             reply.post_frame = Some(Box::new(after.clone()));
                         }
-                        if progress.is_none() {
+                        if changed && progress.is_none() {
                             let made_progress = gate::progressed_for(is_move, &before, after);
                             progress = Some(gate::ActionProgress::Compared(made_progress));
                         }

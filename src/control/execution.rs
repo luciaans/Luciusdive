@@ -234,6 +234,10 @@ impl Attempt {
         }
     }
 
+    pub fn already_satisfied(&self) -> bool {
+        self.progress.lock().unwrap().dispatch == DispatchDisposition::AlreadySatisfied
+    }
+
     pub fn mark(&self, id: u64, dispatch: DispatchDisposition) {
         let mut p = self.progress.lock().unwrap();
         if !matches!(

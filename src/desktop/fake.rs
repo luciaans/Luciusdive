@@ -25,6 +25,8 @@ struct State {
     buttons: [bool; 2],
     recorded: Vec<Primitive>,
     #[cfg(test)]
+    editor: Option<Rect>,
+    #[cfg(test)]
     text_units: std::collections::VecDeque<TextUnit>,
 }
 
@@ -86,6 +88,8 @@ impl FakeDesktop {
                 buttons: [false; 2],
                 recorded: Vec::new(),
                 #[cfg(test)]
+                editor: None,
+                #[cfg(test)]
                 text_units: Default::default(),
             })),
             events: broadcast::channel(256).0,
@@ -115,6 +119,11 @@ impl FakeDesktop {
 
     pub fn set_active_window(&self, window: Option<WindowInfo>) {
         self.state.lock().unwrap().active_window = window;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_focused_editor(&self, bounds: Rect) {
+        self.state.lock().unwrap().editor = Some(bounds);
     }
 
     pub fn set_windows(&self, windows: Option<Vec<FocusCandidate>>) {
@@ -431,6 +440,13 @@ impl Driver for FakeDesktop {
             return Ok(TextEntryEvidence::Unavailable);
         }
         Ok(TextEntryEvidence::Clear.sampled_in(Some(window)))
+    }
+
+    #[cfg(test)]
+    async fn focused_editor_at(&self, (x, y): (i32, i32)) -> Option<WindowIdentity> {
+        let state = self.state.lock().unwrap();
+        state.editor.filter(|editor| editor.contains(x, y))?;
+        state.active_window.as_ref().map(WindowIdentity::from)
     }
 
     fn input_events(&self) -> BoxStream<'static, Result<InputEvent, DesktopError>> {

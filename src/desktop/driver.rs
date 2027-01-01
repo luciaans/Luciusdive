@@ -408,6 +408,12 @@ pub(super) trait Driver: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<TextEntryEvidence, DesktopError>> + Send {
         async { Ok(TextEntryEvidence::Unavailable) }
     }
+    fn focused_editor_at(
+        &self,
+        _point: (i32, i32),
+    ) -> impl Future<Output = Option<WindowIdentity>> + Send {
+        async { None }
+    }
     fn caps(&self) -> Capabilities;
     fn capture_backend(&self) -> Option<&'static str> {
         None
@@ -1919,6 +1925,10 @@ impl<D: Driver> DesktopBackend for D {
             }
             Ok(value)
         })
+    }
+
+    fn focused_editor_at(&self, point: (i32, i32)) -> BoxFuture<'_, Option<WindowIdentity>> {
+        Box::pin(Driver::focused_editor_at(self, point))
     }
 
     fn release_all_inputs(&self) -> BoxFuture<'_, Result<(), DesktopError>> {

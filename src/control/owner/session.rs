@@ -1647,6 +1647,9 @@ impl Owner {
                 && let Some(m) = &self.remote.inflight
                 && let Some(generation) = m.image_generation
                 && work.attempt.as_ref().is_none_or(|a| {
+                    if a.already_satisfied() {
+                        return true;
+                    }
                     let p = a.progress.lock().unwrap();
                     p.dispatch == DispatchDisposition::Dispatched
                         && p.evidence

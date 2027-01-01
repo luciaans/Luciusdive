@@ -466,7 +466,7 @@ pub(super) async fn admit_editor(
         return (Protected.sampled_in(Some(window)), Err(ProtectedEntry));
     }
     let uia = match semantics {
-        Some(provider) => provider.focused_editor(None).await,
+        Some(provider) => provider.focused_editor(None, None).await,
         None => Err(EntryReason::Unsupported),
     };
     let (entry, element) = match uia {
@@ -492,7 +492,7 @@ pub(super) async fn live_element(
     let Some(provider) = semantics else {
         return Ok(None);
     };
-    match provider.focused_editor(Some(session)).await {
+    match provider.focused_editor(Some(session), None).await {
         Ok((window, true, _)) => {
             TextEntryEvidence::Protected.sampled_in(Some(window));
             Err(DesktopError::Preflight(RefusalCode::ProtectedEntry))
@@ -732,6 +732,12 @@ fn activate_hwnd(
     if !accepted && unsafe { GetForegroundWindow() } != hwnd {
         check()?;
         accepted = set_foreground_attached(hwnd);
+    }
+    // Attaching is refused too in front of some windows.
+    if !accepted && unsafe { GetForegroundWindow() } != hwnd {
+        check()?;
+        super::input::unlock_foreground()?;
+        accepted = unsafe { SetForegroundWindow(hwnd) } != 0;
     }
     let deadline = Instant::now() + FOREGROUND_SETTLE_TIMEOUT;
     let mut foreground = unsafe { GetForegroundWindow() };
